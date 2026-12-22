@@ -22,6 +22,8 @@ SUGGESTED_CATEGORIES = {
     "auth", "security", "crypto", "parsing", "validation", "serialization", "data-model",
     "business-logic", "algorithm", "concurrency", "caching", "logging", "error-handling",
     "util", "test", "build", "glue", "generated", "deprecated", "types", "state",
+    # Lean
+    "main-result", "definition", "lemma", "axiom", "notation", "computation",
 }
 # A page has to be quicker to read than to work out from the code.
 MAX_SUMMARY_CHARS = 120

@@ -71,6 +71,11 @@ class YamlishTest(unittest.TestCase):
             fm = FrontMatter.parse("\n".join(emit("k", value)))
             self.assertEqual(fm.get("k") if value != "" else fm.get("k", ""), value)
 
+    def test_apostrophes_inside_words_do_not_swallow_the_next_keys(self):
+        fm = FrontMatter.parse("suggestions: [don't retry, foo'_le, 'a, b']\nrisk: low")
+        self.assertEqual(fm.get("suggestions"), ["don't retry", "foo'_le", "a, b"])
+        self.assertEqual(fm.get("risk"), "low")
+
     def test_split_document(self):
         fm, body = split_document("---\na: 1\n---\n# Title\n")
         self.assertEqual(fm, "a: 1")

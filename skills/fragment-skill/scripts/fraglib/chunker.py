@@ -633,10 +633,13 @@ class Chunker:
 
     # ------------------------------------------------------------ chunking
 
+    def _top_items(self) -> list[Item]:
+        return self._flatten(self._items(self.tree.root_node))
+
     def chunk(self) -> list[Unit]:
         if not any(line.strip() for line in self.lines):
             return []
-        items = self._flatten(self._items(self.tree.root_node))
+        items = self._top_items()
         self._attach_all(items, floor=0)
         # The module docstring, "use strict", <?php ... ride along with what follows.
         while len(items) > 1 and items[0].kind == "preamble":

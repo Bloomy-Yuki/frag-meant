@@ -214,6 +214,11 @@ def _signature(lang_name: str, text: str) -> list:
 
 def same_program(lang: Lang, a: str, b: str) -> tuple[bool, str]:
     """True if ``a`` and ``b`` differ only in comments / whitespace."""
+    if lang.name == "lean":
+        from . import lean
+
+        same = lean.signature(lean.parse(a)) == lean.signature(lean.parse(b))
+        return same, "" if same else "tokens changed"
     try:
         if _signature(lang.name, a) != _signature(lang.name, b):
             return False, "syntax tree changed"

@@ -849,6 +849,7 @@ class FileFacts:
     units: list
     refs: FileRefs
     imports: list[ImportInfo]
+    lean: object = None            # LeanChunker; Lean files are linked by ``lean.link``
 
 
 @dataclass
@@ -1102,4 +1103,10 @@ class Linker:
 
 
 def build_graph(files: list[FileFacts]) -> Graph:
-    return Linker(files).graph()
+    graph = Linker([f for f in files if f.lean is None]).graph()
+    lean_files = [f for f in files if f.lean is not None]
+    if lean_files:
+        from . import lean
+
+        lean.link(lean_files, graph)
+    return graph

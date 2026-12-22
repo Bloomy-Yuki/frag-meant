@@ -149,7 +149,7 @@ def cmd_doctor(args) -> int:
             if p.is_dir():
                 files, _ = discover(Config(p / "fragments", p, [""], dict(OPTION_DEFAULTS)))
                 langs |= {lang.name for _, lang in files}
-        for name in sorted(langs) or ["python", "javascript", "typescript"]:
+        for name in sorted(langs - {"lean"}) or ["python", "javascript", "typescript"]:
             try:
                 get_parser(name)
                 print(f"grammar ok     {name}")

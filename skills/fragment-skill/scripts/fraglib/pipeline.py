@@ -19,6 +19,7 @@ from . import FORMAT_VERSION, __version__
 from .chunker import ChunkOptions, Chunker, Unit
 from .deps import FileFacts, build_graph, collect_imports, collect_refs
 from .languages import Lang, detect, header_language
+from .lean import LeanChunker
 from .markers import Annotation, MarkerScan, annotate, same_program, scan
 from .parsing import parse
 from .render import Site, page_names
@@ -33,14 +34,13 @@ EXCLUDE_DIRS = {
     "dist", "build", "target", ".next", ".nuxt", ".svelte-kit", ".turbo", ".parcel-cache",
     ".cache", "coverage", "htmlcov", ".coverage", "vendor", "third_party", "Pods",
     "DerivedData", ".gradle", ".idea", ".vscode", ".terraform", ".dart_tool", "_build",
-    ".stack-work", "elm-stuff", "zig-cache", "zig-out", ".expo", ".angular", "site-packages",
+    ".lake", ".stack-work", "elm-stuff", "zig-cache", "zig-out", ".expo", ".angular", "site-packages",
 }
 GENERATED = [
     "*.min.js", "*.min.css", "*-min.js", "*.bundle.js", "*.chunk.js", "*_pb2.py", "*_pb2_grpc.py",
     "*.pb.go", "*.pb.cc", "*.pb.h", "*.generated.*", "*.g.dart", "*.freezed.dart", "*.designer.cs",
     "*.lock", "package-lock.json", "*.snap", "*.d.ts.map", "*.map",
 ]
-MAX_FILE_BYTES = 1_000_000
 OPTION_DEFAULTS = {
     "max_block_lines": 80, "max_md_lines": 300, "small_lines": 6, "annotate": True,
     "langs": None, "all_langs": False, "exclude": [],
@@ -243,9 +243,6 @@ def discover(cfg: Config) -> tuple[list[tuple[str, Lang]], list[Skipped]]:
             continue
         if size == 0:
             continue
-        if size > MAX_FILE_BYTES:
-            skipped.append(Skipped(rel, "larger than 1 MB"))
-            continue
         with open(path, "rb") as fh:
             head = fh.read(4096)
         if b"\0" in head:
@@ -256,6 +253,9 @@ def discover(cfg: Config) -> tuple[list[tuple[str, Lang]], list[Skipped]]:
         if allow is not None and lang.name not in allow:
             continue
         if allow is None and not lang.default and not all_langs:
+            continue
+        if size > lang.max_bytes:
+            skipped.append(Skipped(rel, f"larger than {lang.max_bytes // 1_000_000} MB"))
             continue
         files.append((rel, lang))
     return files, skipped
@@ -339,7 +339,7 @@ def _load_works(cfg: Config, files: list[tuple[str, Lang]], skipped: list[Skippe
         except Exception as exc:  # grammar download failed, parser crash
             skipped.append(Skipped(rel, f"could not parse ({type(exc).__name__}: {exc})"))
             continue
-        w.chunker = Chunker(w.scan.clean, w.tree, lang, cfg.chunk_options)
+        w.chunker = (LeanChunker if lang.name == "lean" else Chunker)(w.scan.clean, w.tree, lang, cfg.chunk_options)
         w.units = w.chunker.chunk()
         if w.units:
             _fill_code(w)
@@ -359,6 +359,9 @@ def run(cfg: Config, dry_run: bool = False) -> dict:
 
     facts = []
     for w in works:
+        if w.lang.name == "lean":
+            facts.append(FileFacts(w.rel, w.lang, w.units, [], [], lean=w.chunker))
+            continue
         src = w.scan.clean.encode("utf-8")
         facts.append(FileFacts(w.rel, w.lang, w.units, collect_refs(w.tree, src), collect_imports(w.tree, src, w.lang)))
 

@@ -40,6 +40,7 @@ SAMPLES = {
     "a.erl": ("-module(a).\n-export([load/1]).\n\n%% Docs.\nload(P) ->\n" + "    run(P),\n" * 7 + "    ok.\n", []),
     "a.hs": ("module A where\n\nimport Data.List\n\n-- | Docs.\nload :: Int -> Int\nload p = p + 1\n\n-- plain\nsave :: Int\nsave = 2\n", []),
     "A.elm": ("module A exposing (..)\n\nimport Html\n\nload : Int -> Int\nload p =\n    p + 1\n", []),
+    "a.lean": ("import Mathlib\n\n/-- Docs. -/\ntheorem load (p : Nat) : p = p := by\n  rfl\n\ndef save : Nat := 2\n", []),
     "a.purs": ("module A where\n\nimport Prelude\n\nload :: Int -> Int\nload p = p + 1\n", []),
     "a.ml": ("open List\n\nlet load p =\n  p + 1\n\nlet save q =\n  q - 1\n", []),
     "a.fs": ("module A\n\nopen System\n\nlet load p =\n    p + 1\n", []),

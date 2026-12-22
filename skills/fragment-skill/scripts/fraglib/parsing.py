@@ -49,6 +49,10 @@ def get_parser(lang: str):
 
 
 def parse(lang: str, text: str):
+    if lang == "lean":  # the tree-sitter grammar cannot read Lean's extensible syntax
+        from . import lean
+
+        return lean.parse(text)
     return get_parser(lang).parse(text.encode("utf-8"))
 
 
