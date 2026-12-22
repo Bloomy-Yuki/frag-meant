@@ -40,7 +40,8 @@ A fragment file looks like this (HTML comments are invisible when rendered)::
 Only the frontmatter values (except the generated ones) and the
 ``description`` / ``intro`` / ``notes`` regions survive a re-run. Anything
 written outside those regions is moved into the nearest region above it, so
-it is not lost.
+it is not lost. A link that ends in ``#frag-<hash>`` is pointed at the page
+that holds that hash on every run, so links in the prose survive renames.
 """
 
 from __future__ import annotations
@@ -49,7 +50,7 @@ import re
 from dataclasses import dataclass, field
 
 from .textutil import TODO, fence_for
-from .yamlish import FrontMatter, YamlError, split_document
+from .yamlish import FrontMatter, split_document
 
 HUMAN_KEYS = ["reviewed_by_human", "reviewer", "reviewed_at", "review_notes"]
 AGENT_KEYS = [
@@ -68,7 +69,7 @@ SECTION_COMMENTS = {
 }
 
 DESCRIPTION_TODO = (
-    f"> {TODO}: 2-4 sentences. What is this fragment for, how does it fit into the file, "
+    f"{TODO}: 2-3 sentences. What is this for, how does it fit into the file, "
     "and what should the reviewer look at first?"
 )
 INTRO_TODO = f"{TODO}: one line saying what this block is."
@@ -77,15 +78,18 @@ NOTES_TODO = (
     f"- **Can do:** {TODO}\n"
     f"- **Limits:** {TODO}"
 )
+PLAIN_NOTES_TODO = f"{TODO}: one line on what a reviewer should notice here, or that nothing is unusual."
 FILE_TODO = (
-    f"> {TODO}: what this file is responsible for, its main entry points, and how data "
+    f"{TODO}: what this file is responsible for, its main entry points, and how data "
     "flows through it."
 )
-DIR_TODO = f"> {TODO}: what this folder contains and how its parts work together."
+DIR_TODO = f"{TODO}: what this folder contains and how its parts work together."
 ROOT_TODO = (
-    f"> {TODO}: one paragraph: what this codebase does, its main parts, and where "
+    f"{TODO}: one paragraph: what this codebase does, its main parts, and where "
     "execution starts."
 )
+# Marks a README description written by the script, which is refreshed on every run.
+AUTO = "<!-- frag:auto -->"
 
 ANCHOR_RE = re.compile(r'^<a id="frag-([0-9a-f]{8})"></a>\s*$')
 OPEN_RE = re.compile(r"^<!-- frag:(description|links|intro|code|notes|nav|index)\b(.*?)-->\s*$")
@@ -93,10 +97,21 @@ CLOSE_RE = re.compile(r"^<!-- /frag:(description|links|intro|code|notes|nav|inde
 README_RE = re.compile(r"^<!-- frag:readme (root|dir|file)\b ?(.*?) -->\s*$")
 ATTR_RE = re.compile(r"(\w+)=([0-9a-f]+)")
 FENCE_RE = re.compile(r"^(\s*)(`{3,}|~{3,})")
+HEADING_RE = re.compile(r"^## \d+ · (.*?)(?: · ⚠.*)?$")
+HASH_LINK_RE = re.compile(r"\]\((?:[^()\s]*#frag-|frag:)([0-9a-f]{8})\)")
 
 
 def has_todo(text: str | None) -> bool:
     return text is None or TODO in text or not text.strip()
+
+
+def relink(text: str, url_for) -> str:
+    """Point every ``[..](..#frag-<hash>)`` link at the page that holds the hash now."""
+    def swap(m: re.Match) -> str:
+        url = url_for(m.group(1))
+        return f"]({url})" if url else m.group(0)
+
+    return HASH_LINK_RE.sub(swap, text)
 
 
 # --------------------------------------------------------------------------
@@ -131,6 +146,7 @@ def ensure_keys(fm: FrontMatter) -> None:
 @dataclass
 class ParsedBlock:
     id: str
+    label: str = ""                     # heading without number and stale warning
     intro: str | None = None
     notes: str | None = None
     sha: str = ""
@@ -143,12 +159,13 @@ class ParsedBlock:
 @dataclass
 class ParsedDoc:
     fm: FrontMatter | None
-    fm_error: str = ""
     description: str | None = None
     blocks: dict[str, ParsedBlock] = field(default_factory=dict)
     order: list[str] = field(default_factory=list)
     readme: tuple[str, str] | None = None  # ("file", "src/x.py") for READMEs
     regions_seen: set[str] = field(default_factory=set)
+    # (block id or "", region) -> [first, last) content lines, counted in the body
+    spans: dict[tuple[str, str], tuple[int, int]] = field(default_factory=dict)
 
 
 def _region_end(lines: list[str], i: int, name: str) -> int:
@@ -207,14 +224,11 @@ def parse_doc(text: str) -> ParsedDoc:
     fm_text, body = split_document(text)
     doc = ParsedDoc(fm=None)
     if fm_text is not None:
-        try:
-            doc.fm = FrontMatter.parse(fm_text)
-        except YamlError as exc:  # pragma: no cover - parse() is lenient
-            doc.fm_error = str(exc)
+        doc.fm = FrontMatter.parse(fm_text)
     lines = body.split("\n")
     cur: ParsedBlock | None = None
     stray: list[str] = []
-    last_region: tuple[str, ParsedBlock | None] | None = None
+    last_block: ParsedBlock | None = None      # where text outside the regions belongs
     seen_title = False
     after_anchor = False
 
@@ -224,9 +238,8 @@ def parse_doc(text: str) -> ParsedDoc:
         stray = []
         if not content:
             return
-        target_name, target_block = last_region or ("description", None)
-        if target_block is not None:
-            target_block.notes = ((target_block.notes or "") + "\n\n" + content).strip()
+        if last_block is not None:
+            last_block.notes = ((last_block.notes or "") + "\n\n" + content).strip()
         else:
             doc.description = ((doc.description or "") + "\n\n" + content).strip()
 
@@ -245,7 +258,7 @@ def parse_doc(text: str) -> ParsedDoc:
             doc.blocks[cur.id] = cur
             doc.order.append(cur.id)
             after_anchor = True
-            last_region = ("notes", cur)
+            last_block = cur
             i += 1
             continue
         o = OPEN_RE.match(line)
@@ -254,14 +267,16 @@ def parse_doc(text: str) -> ParsedDoc:
             end = _region_end(lines, i + 1, name)
             content = _clean(lines[i + 1:end])
             doc.regions_seen.add(name)
+            owner = cur.id if cur is not None and name in ("intro", "notes", "code") else ""
+            doc.spans.setdefault((owner, name), (i + 1, end))
             if name in ("description",):
                 flush_stray()
                 doc.description = content
-                last_region = ("description", None)
+                last_block = None
             elif name in ("intro", "notes") and cur is not None:
                 flush_stray()
                 setattr(cur, name, content)
-                last_region = (name, cur)
+                last_block = cur
             elif name == "code" and cur is not None:
                 flush_stray()
                 for key, value in ATTR_RE.findall(attrs):
@@ -284,6 +299,9 @@ def parse_doc(text: str) -> ParsedDoc:
             seen_title = True
         if stripped.startswith("## ") and after_anchor:
             after_anchor = False
+            m = HEADING_RE.match(stripped)
+            if m and cur is not None:
+                cur.label = m.group(1)
         if not generated:
             stray.append(line)
         i += 1

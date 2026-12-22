@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import posixpath
 import re
 import unicodedata
+from urllib.parse import quote
 
 # Placeholder token the skeleton writes wherever the agent still has to write
 # something. ``frag.py todo`` and ``frag.py validate`` look for it.
@@ -98,3 +100,19 @@ def fence_for(code: str) -> str:
 def one_line(text: str, limit: int = 80) -> str:
     text = " ".join(text.split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def rel_url(to: str, from_dir: str) -> str:
+    """URL from the folder ``from_dir`` to ``to``. Pass both relative to the same
+    base folder, or both absolute.
+
+    ``relpath`` resolves relative paths against the working directory. That goes
+    wrong for paths that start with ``..``, so those have to be absolute here.
+    """
+    if not to.startswith("/") and not from_dir.startswith("/"):
+        to, from_dir = "/" + to, "/" + from_dir
+    return quote(posixpath.relpath(to, from_dir))
+
+
+def plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"

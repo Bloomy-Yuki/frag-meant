@@ -61,7 +61,7 @@ class ProjectCase(unittest.TestCase):
         from fraglib.pipeline import make_config, run
 
         cfg = make_config([str(self.root / p) for p in (paths or ("",))], None, str(self.root), options)
-        return run(cfg, log=lambda *a: None)
+        return run(cfg)
 
     @property
     def out(self) -> Path:

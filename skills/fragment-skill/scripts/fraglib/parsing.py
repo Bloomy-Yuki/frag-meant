@@ -89,8 +89,11 @@ def node_text(node, src: bytes) -> str:
     return src[node.start_byte:node.end_byte].decode("utf-8", "replace")
 
 
+_COMMENT_RE = re.compile(r"comment|^haddock$|^pod$", re.I)
+
+
 def is_comment(node) -> bool:
-    return "comment" in node.type
+    return bool(_COMMENT_RE.search(node.type))
 
 
 def named_kids(node) -> list:
@@ -139,18 +142,19 @@ def tree_signature(tree, src: bytes) -> list:
     """Structure + token text of every non-comment node.
 
     Two trees with equal signatures differ at most in comments and in
-    whitespace between tokens, which is exactly what inserting or removing a
-    marker comment may change. Text between child nodes is included (minus
-    whitespace) so an insertion inside a token without inner nodes, e.g. a
-    raw string, is still caught.
+    whitespace between tokens (some grammars have newline tokens), which is
+    exactly what inserting or removing a marker comment may change. Text between
+    child nodes is included (minus whitespace) so an insertion inside a token
+    without inner nodes, e.g. a raw string, is still caught.
     """
+    def counts(node) -> bool:
+        return not is_comment(node) and bool(node.children or src[node.start_byte:node.end_byte].strip())
+
     out: list = []
     stack = [tree.root_node]
     while stack:
         node = stack.pop()
-        if is_comment(node):
-            continue
-        kids = [c for c in node.children if not is_comment(c)]
+        kids = [c for c in node.children if counts(c)]
         if not node.children:
             out.append((node.type, src[node.start_byte:node.end_byte]))
             continue

@@ -12,8 +12,8 @@ Each page carries:
   `code_health` (1-10), `risk`, `exceptions` (what can break the code), `side_effects`,
   `security_notes`, `tested_by`, `suggestions`, plus a reviewer log
 - **Links** to the pages of the code it depends on, and of the code that uses it
-- **The code itself**, split into blocks. Each block has a one-line intro above it and a
-  short explanation below it: what it does, what it can do, and where its limits are
+- **The code itself**, split into blocks. Each block has a short explanation below it: what
+  it does, what it can do, and where its limits are
 - **A unique hash under every block** (`frag:3f9a1c2e`). The same hash is written as a
   comment directly above that snippet in the source, so code and review notes point at
   each other
@@ -47,16 +47,16 @@ reviewed_by_human: false
 reviewer:
 reviewed_at:
 review_notes:
-summary: Request handler that serves the config on GET and swallows render errors.
+summary: Serves the loaded config on every GET.
 category: [api, error-handling]
-code_health: 5
+code_health: 4
 risk: medium
 exceptions:
-  - "render() hides every exception and the client still gets 200 with an empty body (L29)"
+  - "render() fails: the client gets status 200 with an empty body"
 side_effects: [Writes the HTTP response]
 security_notes: []
 tested_by: []
-suggestions: [Return 500 when render() fails, and log the exception]
+suggestions: ["Return 500 when render() fails, and log the exception"]
 stale: false
 id: 04ede872
 source: app/server.py
@@ -65,26 +65,26 @@ lines: 14-31
 ---
 # `Handler` · class
 
-Request handler for the tiny config server. Start with `render()`: it swallows every
-exception and returns an empty body.
+Request handler of the config server. Look at `render()` first: it swallows every
+exception, and the client can't tell.
 
 **Depends on:** nothing else in this project.
 **Used by:** [`serve()`](03-serve.md#frag-12b8e5c8)
 
 ## 2 · `Handler.do_GET()` — method
 
-Builds the response body and sends it with status 200.
+Answers every GET request.
 
 ```python
     def do_GET(self):
         body = self.render()
         ...
 ```
-<sub>`frag:1731e834` · L20–24 · uses `Handler.render()`</sub>
+<sub>`frag:1731e834` · L20–24 · uses [`Handler.render()`](#frag-f1f0972e)</sub>
 
-Calls `render()` and always answers 200.
+Calls `render()` and always sends status 200.
 
-- **Can do:** serve any GET path.
+- **Can do:** answer any GET path with the current config.
 - **Limits:** no routing, no error status.
 ````
 
@@ -115,7 +115,10 @@ python3 ~/.claude/skills/fragment-skill/scripts/frag.py doctor --install
 This creates a private virtualenv in `~/.cache/frag-meant/venv`, and `frag.py` switches to
 it automatically from then on. Alternatives: `uv run .../frag.py ...` (the script has
 inline dependency metadata), or `pip install -r scripts/requirements.txt` in your own
-environment. Grammars for the languages you use (about 40 MB) are downloaded on first use.
+environment. Grammars for the languages you use (about 30 MB) are downloaded on first use.
+
+The grammar pack ships ready-made wheels for macOS 15+, Windows, and Linux with glibc 2.34+
+(Ubuntu 22.04, Debian 12 or newer).
 
 ## Use
 
@@ -128,14 +131,17 @@ The skill tells the agent to:
 
 1. confirm the scope and that the source will get `frag:` comments (commit first, or use `--no-annotate`)
 2. run `frag.py fragment <paths>` to build the skeleton (empty frontmatter, hashes and links ready)
-3. loop over `frag.py todo`, writing each page's frontmatter, description, block intros and notes
-4. run `frag.py validate --strict` until it passes, then `frag.py fragment` to refresh the dashboards
+3. read the code file by file and write each page's assessment, description and notes (`frag.py export` and `fill`)
+4. run `frag.py fragment` to refresh the dashboards, and `frag.py validate --strict` until it passes
 5. tell you where to start and what the main findings are
 
 Then you review. Open `fragments/README.md`, work through **needs attention**, and set
 `reviewed_by_human: true`, `reviewer` and `reviewed_at` on each page you accept. When the
 code changes, re-run `frag.py fragment`. Changed snippets are flagged ⚠ stale, their pages
 go back to unreviewed, and everything else keeps its notes and review status.
+
+Done reviewing? `frag.py strip` takes the comments out of the source again, byte for byte.
+The pages stay, and keep working.
 
 ### The scripts on their own
 
@@ -144,7 +150,9 @@ S=skills/fragment-skill/scripts
 python3 $S/frag.py fragment src            # build or refresh (adds markers to the source)
 python3 $S/frag.py fragment src --dry-run  # show what would change
 python3 $S/frag.py todo                    # what still needs writing
-python3 $S/frag.py validate --strict       # values, structure, pages still match the source
+python3 $S/frag.py export src > notes.json # the pages' texts as JSON, null = still to write
+python3 $S/frag.py fill notes.json         # write them back
+python3 $S/frag.py validate --strict       # values, links, pages still match the source
 python3 $S/frag.py status --files          # review progress
 python3 $S/frag.py find 3f9a1c2e           # where a hash lives (page + source line)
 python3 $S/frag.py strip                   # remove all frag: markers from the source
@@ -163,12 +171,14 @@ python3 $S/frag.py strip                   # remove all frag: markers from the s
 - **Markers:** one comment line above each snippet, in the language's own comment syntax
   (`# frag:…`, `// frag:…`, Go `//frag:…`, C `/* frag:… */`, ...). Before any file is
   written, the original and the annotated version are parsed and compared (plus Python's
-  `ast`). If anything other than comments would change, the file is left alone.
+  `ast`), and stripping the new version has to give back the original exactly. Markers that
+  fail either check are left out.
 - **Sync:** re-running carries over everything people wrote, keyed by hash, even when code
-  moves between files. Code blocks, links and indexes are regenerated, and changed
-  snippets are flagged. Nothing is written when nothing changed.
+  moves between files or a rewrite drops the comments. Code blocks, links and indexes are
+  regenerated, and changed snippets are flagged. Nothing is written when nothing changed.
 - **Dependencies:** imports are resolved to project files for the major languages, and
-  identifiers are matched against definitions to build **Depends on / Used by**. It is a
+  names are matched against definitions to build **Depends on / Used by**. Method calls are
+  linked when the code shows which class a variable holds (`store = LinkStore()`). It is a
   heuristic: it prefers missing a link to inventing one.
 
 Full format reference: [`references/format.md`](skills/fragment-skill/references/format.md).
@@ -183,12 +193,12 @@ python3 -m venv .venv && .venv/bin/pip install -r skills/fragment-skill/scripts/
 
 ## Limitations
 
-- Dependency links are name-based. Dynamic dispatch, reflection and string lookups aren't
-  followed, and very common names are ignored on purpose.
+- Dependency links are found without running the code. Dynamic dispatch, reflection and
+  string lookups aren't followed, and method calls on a variable of unknown type get no link.
 - Huge single statements, such as a 400-line string template, stay one block, because a
   marker inside a string would change the program.
 - Files that can't hold comments (JSON) and files over 1 MB are not fragmented.
-- The first run per language needs network access to download the grammar.
+- The first run needs network access to download the grammars.
 
 ## License
 

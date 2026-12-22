@@ -7,9 +7,12 @@ folder, so the fragment tree can be browsed like the source tree. Only the
 
 from __future__ import annotations
 
+import posixpath
 from dataclasses import dataclass, field
 
-from .textutil import one_line
+from .textutil import one_line, rel_url
+
+SUMMARY_CHARS = 120
 
 
 @dataclass
@@ -19,7 +22,6 @@ class FragRecord:
     title: str
     kind: str
     lines: str
-    first_line: int
     health: int | None
     risk: str | None
     reviewed: bool
@@ -61,20 +63,12 @@ def _stats(frags: list[FragRecord]) -> dict:
     }
 
 
-def _rel_link(from_dir: str, to: str) -> str:
-    import posixpath
-    from urllib.parse import quote
-
-    return quote(posixpath.relpath(to, from_dir or "."))
-
-
-def file_readme(rec: FileRecord, md_dir: str, src_link: str, description: str,
-                imports: list[tuple[str, str]], imported_by: list[tuple[str, str]],
-                externals: list[str]) -> str:
+def file_readme(rec: FileRecord, src_link: str, description: str, imports: list[str],
+                imported_by: list[str], externals: list[str]) -> str:
     st = _stats(rec.fragments)
     head = (
         f"**Language:** {rec.language} · **Lines:** {rec.n_lines} · **Fragments:** {st['total']} · "
-        f"**Reviewed:** {st['reviewed']}/{st['total']} · **Source:** [{rec.rel.split('/')[-1]}]({src_link})"
+        f"**Reviewed:** {st['reviewed']}/{st['total']} · **Source:** [{posixpath.basename(rec.rel)}]({src_link})"
     )
     if rec.annotation in ("verify-failed",):
         head += (
@@ -84,17 +78,17 @@ def file_readme(rec: FileRecord, md_dir: str, src_link: str, description: str,
     rows = ["| # | Fragment | Kind | Lines | Health | Risk | Reviewed | Summary |",
             "|---|---|---|---|---|---|---|---|"]
     for n, f in enumerate(rec.fragments, 1):
-        summary = _esc(one_line(f.summary, 90)) if f.summary else ("*not described yet*" if not f.described else "")
+        summary = _esc(one_line(f.summary, SUMMARY_CHARS)) if f.summary else ("*not described yet*" if not f.described else "")
         flag = " ⚠" if f.stale else ""
         rows.append(
-            f"| {n} | [{_esc(f.title)}]({_rel_link(md_dir, f.link)}){flag} | {f.kind} | {f.lines} | "
+            f"| {n} | [{_esc(f.title)}]({rel_url(f.link, rec.rel)}){flag} | {f.kind} | {f.lines} | "
             f"{_health(f.health)} | {f.risk or '—'} | {_check(f.reviewed)} | {summary} |"
         )
     parts = [head, "", *rows]
     if imports:
-        parts += ["", "**Uses files:** " + " · ".join(f"[{_esc(t)}]({u})" for t, u in imports)]
+        parts += ["", "**Uses files:** " + " · ".join(imports)]
     if imported_by:
-        parts += ["", "**Used by files:** " + " · ".join(f"[{_esc(t)}]({u})" for t, u in imported_by)]
+        parts += ["", "**Used by files:** " + " · ".join(imported_by)]
     if externals:
         parts += ["", "**External packages:** " + ", ".join(f"`{e}`" for e in externals)]
     body = "\n".join(parts)
@@ -140,7 +134,10 @@ def dir_readme(dir_rel: str, description: str, entries: list[DirEntry]) -> str:
     ])
 
 
-def _attention(frags: list[FragRecord], limit: int = 15) -> list[FragRecord]:
+ATTENTION_ROWS = 15
+
+
+def _attention(frags: list[FragRecord]) -> list[FragRecord]:
     risk_rank = {"high": 0, "medium": 1, "low": 2}
 
     def score(f: FragRecord):
@@ -152,7 +149,7 @@ def _attention(frags: list[FragRecord], limit: int = 15) -> list[FragRecord]:
 
     picked = [f for f in frags if not f.reviewed and (
         (isinstance(f.health, int) and f.health <= 6) or (f.risk in ("high", "medium")) or f.stale)]
-    return sorted(picked, key=score)[:limit]
+    return sorted(picked, key=score)
 
 
 def root_readme(project: str, description: str, frags: list[FragRecord],
@@ -172,12 +169,14 @@ def root_readme(project: str, description: str, frags: list[FragRecord],
     if attention:
         out += ["Unreviewed fragments with the lowest code health or the highest risk come first.", "",
                 "| Fragment | File | Health | Risk | Summary |", "|---|---|---|---|---|"]
-        for f in attention:
+        for f in attention[:ATTENTION_ROWS]:
             flag = " ⚠ stale" if f.stale else ""
             out.append(
-                f"| [{_esc(f.title)}]({_rel_link('', f.link)}){flag} | `{f.rel}` | {_health(f.health)} | "
-                f"{f.risk or '—'} | {_esc(one_line(f.summary or '', 90))} |"
+                f"| [{_esc(f.title)}]({rel_url(f.link, '')}){flag} | `{f.rel}` | {_health(f.health)} | "
+                f"{f.risk or '—'} | {_esc(one_line(f.summary or '', SUMMARY_CHARS))} |"
             )
+        if len(attention) > ATTENTION_ROWS:
+            out += ["", f"These are the first {ATTENTION_ROWS} of {len(attention)}. The rest move up as you review."]
     else:
         out.append("Nothing flagged yet. Fragments show up here once they have a `code_health` "
                    "of 6 or less, a medium/high `risk`, or stale notes.")

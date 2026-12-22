@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["tree-sitter>=0.23", "tree-sitter-language-pack>=2.0,<3"]
+# dependencies = ["tree-sitter>=0.23", "tree-sitter-language-pack>=1.29,<3"]
+# [tool.uv]
+# no-build-package = ["tree-sitter-language-pack"]
 # ///
 """frag.py: break source code into reviewable markdown fragments.
 
@@ -9,10 +11,12 @@ Commands
   doctor     check (or --install) the dependencies, prefetch grammars
   fragment   build or refresh the fragment tree and the frag: markers in the source
   todo       list what still has to be written (descriptions, frontmatter values)
+  export     print the texts and assessments as JSON (null = still to write)
+  fill       write such a JSON file back into the pages
   validate   check frontmatter values, structure, and that pages match the source
   status     review progress
   find       locate a hash in the fragments and in the source
-  strip      remove the frag: markers from source files
+  strip      remove the frag: markers from source files (the pages stay)
 
 Run `frag.py <command> -h` for options.
 """
@@ -22,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -59,6 +64,10 @@ def _reexec_in_venv() -> None:
     py = _venv_python()
     if not py.exists() or os.environ.get("FRAG_REEXEC") == "1" or _in_private_venv():
         return
+    # After a Python upgrade the venv may be broken. Then fall through to the install hint.
+    check = subprocess.run([str(py), "-c", "import tree_sitter, tree_sitter_language_pack"], capture_output=True)
+    if check.returncode != 0:
+        return
     env = dict(os.environ, FRAG_REEXEC="1")
     args = [str(py), str(Path(__file__).resolve()), *sys.argv[1:]]
     if os.name == "nt":
@@ -70,14 +79,26 @@ def _install() -> int:
     if sys.version_info < (3, 11):
         print(f"Python >= 3.11 is required (this is {sys.version.split()[0]}).", file=sys.stderr)
         return 3
-    import venv
-
-    print(f"Creating {VENV} and installing {HERE / 'requirements.txt'} ...")
-    venv.EnvBuilder(with_pip=True, clear=False).create(VENV)
-    py = str(_venv_python())
-    subprocess.check_call([py, "-m", "pip", "install", "-q", "--disable-pip-version-check",
-                           "-r", str(HERE / "requirements.txt")])
-    print("Done. frag.py will use this environment automatically from now on.")
+    is_venv = (VENV / "pyvenv.cfg").exists()
+    if VENV.exists() and not is_venv and any(VENV.iterdir()):
+        print(f"{VENV} exists and is not a virtual environment; set FRAG_VENV to another folder.", file=sys.stderr)
+        return 2
+    print(f"Creating {VENV} and installing {HERE / 'requirements.txt'} ...", flush=True)
+    # The command, not the ``venv`` module: it links the interpreter instead of copying
+    # it, and a copied uv or Homebrew Python does not start.
+    python = getattr(sys, "_base_executable", None) or sys.executable
+    make = [python, "-m", "venv", *(["--clear"] if is_venv else []), str(VENV)]
+    pip = [str(_venv_python()), "-m", "pip", "install", "-q", "--disable-pip-version-check",
+           "-r", str(HERE / "requirements.txt")]
+    try:
+        subprocess.check_call(make)
+        subprocess.check_call(pip)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        shutil.rmtree(VENV, ignore_errors=True)     # half an environment would break every later run
+        print(f"Installation failed: {exc}\nCheck the network connection, or use one of these instead:\n"
+              f"  uv run {Path(__file__).resolve()} ...\n  pip install -r {HERE / 'requirements.txt'}", file=sys.stderr)
+        return 3
+    print("Done. frag.py will use this environment automatically from now on.", flush=True)
     return 0
 
 
@@ -145,12 +166,13 @@ def _print_json(data) -> None:
 
 def cmd_fragment(args) -> int:
     from fraglib.pipeline import FragError, make_config, run
+    from fraglib.textutil import plural
 
     overrides = {
         "max_block_lines": args.max_block_lines, "max_md_lines": args.max_md_lines,
         "small_lines": args.small_lines, "all_langs": True if args.all_langs else None,
         "langs": [s.strip() for s in args.langs.split(",") if s.strip()] if args.langs else None,
-        "annotate": False if args.no_annotate else None,
+        "annotate": args.annotate,
     }
     try:
         cfg = make_config(args.paths, args.out, args.root, overrides)
@@ -166,23 +188,27 @@ def cmd_fragment(args) -> int:
     out = Path(result["out"])
     shown_out = _short(out)
     pre = "[dry run] would write" if args.dry_run else "wrote"
-    print(f"frag: {result['files']} files -> {result['fragments']} fragments "
-          f"({result['blocks']} code blocks) in {shown_out}/")
+    print(f"frag: {plural(result['files'], 'file')} -> {plural(result['fragments'], 'fragment')} "
+          f"({plural(result['blocks'], 'code block')}) in {shown_out}/")
     if result["source_files_annotated"]:
         verb = "would add/update" if args.dry_run else "added/updated"
-        print(f"  {verb} frag: markers in {len(result['source_files_annotated'])} source files")
+        print(f"  {verb} frag: markers in {plural(len(result['source_files_annotated']), 'source file')}")
     print(f"  {pre} {len(result['md_written'])} markdown files, "
           f"{'would delete' if args.dry_run else 'deleted'} {len(result['md_deleted'])}")
     print(f"  new fragments: {result['new']} · stale: {result['stale']} · reviews reset by code changes: "
           f"{result['reset_reviews']}")
-    for rel in result["annotation_partial"]:
-        print(f"  note: {rel}: markers only at unit level (inner markers failed verification)")
+    for rel, n in result["annotation_partial"].items():
+        print(f"  note: {rel}: {plural(n, 'marker')} left out (the file would not parse the same with them)")
     for rel in result["annotation_failed"]:
         print(f"  WARNING: {rel}: markers not written (the file would not parse the same afterwards)")
+    if result["notes_dropped"]:
+        gone = result["notes_dropped"]
+        print(f"  {'would drop' if args.dry_run else 'dropped'} the notes of {plural(len(gone), 'snippet')} whose code "
+              f"is no longer there: " + "; ".join(gone[:5]) + (" ..." if len(gone) > 5 else ""))
     if result["skipped"]:
         print(f"  skipped {len(result['skipped'])}: " + "; ".join(result["skipped"][:5])
               + (" ..." if len(result["skipped"]) > 5 else ""))
-    if not args.dry_run:
+    if not args.dry_run and (result["new"] or result["stale"]):
         print(f"next: python3 {_short(Path(__file__).resolve())} todo -o {shown_out}")
     return 0
 
@@ -217,6 +243,7 @@ def _root_for(out: Path) -> Path | None:
 
 def cmd_todo(args) -> int:
     from fraglib.checks import todo
+    from fraglib.textutil import plural
 
     out = _out_dir(args)
     items = todo(out)
@@ -230,7 +257,7 @@ def cmd_todo(args) -> int:
     for it in shown:
         tags = []
         if it["stale"]:
-            tags.append("STALE")
+            tags.append("STALE: check " + (", ".join(it["stale_blocks"]) or "the page"))
         print(f"{out.name}/{it['md']}" + (f"  [{', '.join(tags)}]" if tags else ""))
         if it["missing"]:
             print(f"    fill: {', '.join(it['missing'])}")
@@ -240,12 +267,76 @@ def cmd_todo(args) -> int:
     frags = sum(1 for i in items if i["type"] == "fragment")
     readmes = len(items) - frags
     more = f" (showing {len(shown)})" if len(shown) < len(items) else ""
-    print(f"\n{frags} fragments and {readmes} READMEs still need writing{more}.")
+    print(f"\nStill to write: {plural(frags, 'fragment')} and {plural(readmes, 'README')}{more}.")
+    return 0
+
+
+def cmd_export(args) -> int:
+    from fraglib.fill import export
+
+    data, unknown = export(_out_dir(args), args.names, only_todo=args.todo)
+    if unknown:
+        print(f"frag: nothing found for: {', '.join(unknown)}", file=sys.stderr)
+        return 1
+    _print_json(data)
+    return 0
+
+
+def _no_twins(pairs: list) -> dict:
+    """JSON silently keeps the last of two equal keys; an answer would be lost."""
+    out: dict = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError(f"the key {key!r} appears twice")
+        out[key] = value
+    return out
+
+
+def cmd_fill(args) -> int:
+    from fraglib.checks import todo
+    from fraglib.fill import fill
+    from fraglib.textutil import plural
+
+    out = _out_dir(args)
+    data: dict = {}
+    for name in args.json_file:
+        try:
+            text = sys.stdin.read() if name == "-" else Path(name).read_text(encoding="utf-8")
+            part = json.loads(text, object_pairs_hook=_no_twins)
+        except OSError as exc:
+            print(f"frag: cannot read {name}: {exc.strerror}", file=sys.stderr)
+            return 2
+        except ValueError as exc:
+            print(f"frag: {name} is not valid: {exc}", file=sys.stderr)
+            return 2
+        if not isinstance(part, dict):
+            print(f"frag: {name} must contain a JSON object with pages as keys", file=sys.stderr)
+            return 2
+        twice = sorted(set(part) & set(data))
+        if twice:
+            print(f"frag: {name}: already given in another file: {', '.join(twice)}", file=sys.stderr)
+            return 2
+        data.update(part)
+    result = fill(out, data, dry_run=args.dry_run)
+    if result.problems:
+        for problem in result.problems:
+            print(f"  {problem}")
+        print(f"\n{plural(len(result.problems), 'problem')}; nothing was written.")
+        return 1
+    for warning in result.warnings:
+        print(f"  note: {warning}")
+    if args.dry_run:
+        print(f"would fill {plural(len(result.pages), 'page')}; nothing was written.")
+        return 0
+    left = len(todo(out))
+    print(f"filled {plural(len(result.pages), 'page')}; {left or 'nothing'} left to write. "
+          "Run `frag.py fragment` to refresh the links and dashboards.")
     return 0
 
 
 def cmd_validate(args) -> int:
     from fraglib.checks import validate
+    from fraglib.textutil import plural
 
     out = _out_dir(args)
     rep = validate(out, _root_for(out), strict=args.strict)
@@ -262,7 +353,8 @@ def cmd_validate(args) -> int:
             print(f"    {i.level:7} {i.message}")
     n_err = len(rep.errors)
     n_warn = len(rep.issues) - n_err
-    print(f"\nchecked {rep.fragments} fragments and {rep.readmes} READMEs: {n_err} errors, {n_warn} warnings")
+    print(f"\nchecked {plural(rep.fragments, 'fragment')} and {plural(rep.readmes, 'README')}: "
+          f"{plural(n_err, 'error')}, {plural(n_warn, 'warning')}")
     return 1 if n_err else 0
 
 
@@ -312,17 +404,21 @@ def cmd_find(args) -> int:
 
 
 def cmd_strip(args) -> int:
-    from fraglib.pipeline import load_config, strip_markers
+    from fraglib.pipeline import load_config, run, strip_markers
+    from fraglib.textutil import plural
 
-    cfg = None
-    if not args.paths:
-        out = _out_dir(args)
-        cfg = load_config(out)
-    changed = strip_markers(cfg, args.paths, dry_run=args.dry_run)
+    cfg = None if args.paths else load_config(_out_dir(args))
+    changed, failed = strip_markers(cfg, args.paths, dry_run=args.dry_run)
     verb = "would strip" if args.dry_run else "stripped"
     for path in changed:
-        print(f"{verb} {os.path.relpath(path)}")
-    print(f"{verb} markers from {len(changed)} files")
+        print(f"{verb} {_short(Path(path))}")
+    for path in failed:
+        print(f"WARNING: {_short(Path(path))}: left alone (it would not parse the same without the markers)")
+    print(f"{verb} markers from {plural(len(changed), 'file')}")
+    if cfg is not None and not args.dry_run:
+        cfg.options["annotate"] = False     # line numbers moved; keep the pages right
+        run(cfg)
+        print("The pages keep their hashes and notes. `frag.py fragment --annotate` puts the markers back.")
     return 0
 
 
@@ -342,7 +438,8 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("-o", "--out", help="output folder (default: <project root>/fragments)")
     f.add_argument("--root", help="project root (default: git top level of the first path)")
     f.add_argument("--dry-run", action="store_true", help="show what would change, write nothing")
-    f.add_argument("--no-annotate", action="store_true", help="do not write frag: markers into the source")
+    f.add_argument("--annotate", action=argparse.BooleanOptionalAction, default=None,
+                   help="write frag: markers into the source (on by default; the choice is remembered)")
     f.add_argument("--max-block-lines", type=int, help="split longer functions into parts (default 80)")
     f.add_argument("--max-md-lines", type=int, help="split units bigger than this into several .md (default 300)")
     f.add_argument("--small-lines", type=int, help="functions up to this size are packed together (default 6)")
@@ -368,13 +465,25 @@ def build_parser() -> argparse.ArgumentParser:
             s.add_argument("--files", action="store_true", help="per-file breakdown")
         s.set_defaults(fn=fn)
 
+    ex = sub.add_parser("export", help="print the texts and assessments as JSON (null = still to write)")
+    ex.add_argument("names", nargs="*", help="source files or folders, pages, or hashes (default: everything)")
+    ex.add_argument("-o", "--out", help="fragments folder (default: nearest fragments/frag.json)")
+    ex.add_argument("--todo", action="store_true", help="only pages that still need writing")
+    ex.set_defaults(fn=cmd_export)
+
+    fl = sub.add_parser("fill", help="write descriptions and assessments from JSON into the pages")
+    fl.add_argument("json_file", nargs="+", help='JSON file(s), or "-" for stdin: {"<page>": {"summary": ..., ...}}')
+    fl.add_argument("-o", "--out", help="fragments folder (default: nearest fragments/frag.json)")
+    fl.add_argument("--dry-run", action="store_true", help="check the JSON, write nothing")
+    fl.set_defaults(fn=cmd_fill)
+
     fi = sub.add_parser("find", help="locate a hash in fragments and source")
     fi.add_argument("id", help="the 8-character hash, with or without 'frag:'")
     fi.add_argument("-o", "--out")
     fi.add_argument("--json", action="store_true")
     fi.set_defaults(fn=cmd_find)
 
-    st = sub.add_parser("strip", help="remove frag: markers from source files")
+    st = sub.add_parser("strip", help="remove frag: markers from source files (the pages stay)")
     st.add_argument("paths", nargs="*", help="files or folders (default: everything tracked)")
     st.add_argument("-o", "--out")
     st.add_argument("--dry-run", action="store_true")

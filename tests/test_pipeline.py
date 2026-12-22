@@ -321,7 +321,7 @@ class DepsTest(ProjectCase):
         config_page = (self.out / "app/config.py/02-load_config.md").read_text()
         self.assertIn("**Used by:**\n- [`serve()`](../server.py/03-serve.md#frag-", config_page)
         file_readme = (self.out / "app/server.py/README.md").read_text()
-        self.assertIn("**Uses files:** [config.py](../config.py/README.md)", file_readme)
+        self.assertIn("**Uses files:** [`app/config.py`](../config.py/README.md)", file_readme)
 
 
 @needs_deps
@@ -345,7 +345,7 @@ class ChecksTest(ProjectCase):
         messages = " | ".join(i.message for i in rep.errors)
         self.assertIn("code_health", messages)
         self.assertIn("risk", messages)
-        self.assertIn("quote these values", messages)
+        self.assertIn("put quotes around the text in these fields", messages)
         # a code change the pages do not know about yet
         (self.root / "app/config.py").write_text(self.read("app/config.py").replace("return data", "return dict(data)"))
         rep = validate(self.out, self.root)

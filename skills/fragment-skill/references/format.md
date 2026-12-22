@@ -37,9 +37,10 @@ Pages are named `NN-<symbol>.md` in source order. Packs of small functions are
   declarations, or a pack of up to 10 consecutive small functions (6 lines or fewer
   each).
 - A **block** becomes one code block with one hash. Functions are one block. Classes are a
-  header block (signature, docstring, fields) plus one block per method. Long functions
-  and statements are split at statement boundaries into "part 1/3, 2/3 ...". Splits also
-  go inside nested callbacks and big list literals, but never inside a string.
+  header block (signature, docstring, fields) plus one block per method. Neighbouring
+  one-line functions or methods share a block. Long functions and statements are split at
+  statement boundaries into "part 1/3, 2/3 ...". Splits also go inside nested callbacks and
+  big list literals, but never inside a string.
 - Tiny module-level code (a logger, a constant, a main guard) joins a neighbouring page
   instead of getting its own: after imports it joins the imports page ("Imports and
   module setup"), otherwise the page that follows (or precedes it at the end of a file).
@@ -57,7 +58,7 @@ Pages are named `NN-<symbol>.md` in source order. Packs of small functions are
 # `Handler` · class
 
 <!-- frag:description -->
-Two to four sentences written by the agent.
+Two or three sentences written by the agent.
 <!-- /frag:description -->
 
 <!-- frag:links -->
@@ -100,9 +101,11 @@ Explanation written by the agent: what it does, **Can do**, **Limits**, callouts
 - The hash line under each block shows the block's own outgoing links (`uses ...`) and
   external packages. Same-page links point to `#frag-<hash>` anchors.
 - **Depends on** lists the other pages this unit uses, and **Used by** the pages that use
-  it. They are found from imports and identifiers (see the deps notes in the scripts). The
-  lists are conservative: they would rather miss a link than invent one. Calls through
-  dynamic dispatch, reflection or string lookups are not found.
+  it. An imports page lists what the import lines bring in. The links come from imports,
+  names, and the class a variable visibly holds (`store = LinkStore()`, `s: LinkStore`).
+  They would rather miss a link than invent one: calls through dynamic dispatch, reflection
+  or string lookups are not found.
+- The intro region stays empty on pages with a single block and above import lists.
 
 ## Frontmatter
 
@@ -133,9 +136,10 @@ Explanation written by the agent: what it does, **Can do**, **Limits**, callouts
 | `content_hash` | string | script | Hash over the blocks' code; used to detect changes. |
 
 An empty value (`summary:`) means "not written yet". `[]` means "written: nothing to
-report". Keep values to strings, numbers, booleans and lists of strings, and quote
-strings that contain `: ` or ` #` (`validate` tells you). The reader understands
-block lists, flow lists, `|` block strings and comments.
+report". Keep values to strings, numbers, booleans and lists of strings. `frag.py fill`
+quotes text where YAML needs it; when editing by hand, quote text that contains `: ` or
+` #` or starts with a special character such as a backtick (`validate` tells you). The
+reader understands block lists, flow lists, `|` block strings and comments.
 
 ## Regions
 
@@ -154,6 +158,10 @@ block lists, flow lists, `|` block strings and comments.
 Text written outside the regions is moved into the nearest region above it on the next
 run (the description, or the previous block's notes). It is never dropped.
 
+**Links between snippets:** a link that ends in `#frag-<hash>`, in any of the agent's
+regions, is pointed at the page that currently holds that hash on every run. Writing
+`[resolve()](#frag-3cd91f65)` is enough.
+
 ## Markers and hashes
 
 - Every block gets an 8-hex-digit id, e.g. `3f9a1c2e`. On first creation it is derived
@@ -164,7 +172,7 @@ run (the description, or the previous block's notes). It is never dropped.
   |---|---|
   | Python, Ruby, shell, R, Julia, Elixir, YAML, TOML, Make, Docker ... | `# frag:3f9a1c2e` |
   | JS/TS, Java, Kotlin, C#, C++, Rust, Swift, Dart, PHP, Scala, Zig ... | `// frag:3f9a1c2e` |
-  | Go | `//frag:3f9a1c2e` (directive style, kept out of godoc) |
+  | Go | `//frag:3f9a1c2e` (directive style) |
   | C | `/* frag:3f9a1c2e */` (valid in C89) |
   | Lua, SQL, Haskell, Elm, Ada | `-- frag:3f9a1c2e` |
   | Lisps | `;; frag:3f9a1c2e` |
@@ -172,14 +180,18 @@ run (the description, or the previous block's notes). It is never dropped.
   | OCaml | `(* frag:3f9a1c2e *)` |
   | Vue, Svelte, HTML, XML | `<!-- frag:3f9a1c2e -->` |
 
-- The marker of a file's first block goes below a shebang, a Python encoding line,
-  `<?php`, or Dockerfile parser directives, because those must stay at the top.
+- In Go, Ruby, Crystal, Protobuf, V and Odin, a comment directly above a definition is its
+  documentation. There, a blank line separates the marker from such a comment. This keeps
+  the hash out of the docs and stops gofmt from moving it. `strip` removes the blank line too.
+- Lines that only work at the very top stay there, and the first marker goes below them: a
+  shebang, a Python or Ruby encoding line, `<?php`, Dockerfile parser directives, a Jest,
+  Flow or Prettier docblock, `@charset`, `<!DOCTYPE>`.
 - A line counts as a marker only when tree-sitter says it is a comment. A string that
   happens to contain `# frag:...` is never touched.
 - Before a file is written, the old and new versions are parsed and compared: the same
-  syntax tree once comments are ignored (and, for Python, the same `ast`). If inner
-  markers would change anything, only unit-level markers are written. If even those would,
-  the file is left unchanged and its pages say "marker not in source".
+  syntax tree once comments are ignored (and, for Python, the same `ast`). Stripping the new
+  version must also give back the old one byte for byte. Markers that fail this are left
+  out, and their blocks say "marker not in source".
 - Each block also stores `sha`, a hash of its normalised code (trailing whitespace and
   blank edge lines don't count). Each page stores `content_hash` over its blocks.
 
@@ -187,21 +199,25 @@ run (the description, or the previous block's notes). It is never dropped.
 
 Running `frag.py fragment` again:
 
-1. Strips the markers, re-chunks the clean code, and gives each block back the id of the
-   marker found above it (or among its leading comments). A marker that no longer starts
-   a block is adopted by the block it ended up in, or removed. A copy-pasted marker keeps
-   its id on the first copy, and the second copy gets a new one. Blocks without a marker
-   get a new id.
+1. Lifts the markers out, re-chunks the clean code, and gives each block its hash back:
+   from the marker above it; if that is gone, by the same code or the same name in the same
+   file, then by the same code in another file. If a marker shows up twice because code was
+   copied, the original keeps it and the copy gets a new one. Blocks that match nothing get
+   a new hash.
 2. Regenerates every page, carrying over the frontmatter (by the page's `id`, else by the
-   page that held most of its blocks) and each block's intro and notes (by hash, even
-   when the code moved to another file).
+   page that held most of its blocks) and each block's intro and notes (by hash). When
+   several blocks have become one, their notes are joined.
 3. Marks a block stale when its notes were written for different code (`noted` ≠ `sha`),
    and sets `stale: true` on the page. When the agent sets `stale: false`, the next run
    treats the current notes as up to date.
 4. Sets `reviewed_by_human: false` on any page whose `content_hash` changed. `reviewer`
    and `reviewed_at` are kept, so you can see who looked at the old version.
 5. Deletes pages for code that no longer exists (only files with `<!-- frag:` markers are
-   ever deleted), and refreshes all READMEs.
+   ever deleted), says whose notes went with it, and refreshes all READMEs.
+
+`frag.py strip` takes the markers out of the source and switches the project to
+`--no-annotate`: the pages keep their hashes, notes and line numbers, and later runs match
+blocks as described in step 1. `frag.py fragment --annotate` puts the markers back.
 
 Nothing is written when nothing changed, so re-runs are cheap and leave clean diffs.
 
@@ -214,8 +230,12 @@ Nothing is written when nothing changed, so re-runs are cheap and leave clean di
 - **Folder** (`<folder>/README.md`): description region (agent), plus a table of its
   entries with fragment count, review progress, average health and what needs attention.
 - **Root** (`README.md`): description region (agent), plus progress totals, a "needs
-  attention" table (unreviewed, health 6 or less, medium/high risk, or stale), the map,
-  how to review, and the files that were skipped and why.
+  attention" table (unreviewed pages with health 6 or less, medium/high risk, or stale
+  notes; the 15 most urgent), the map, how to review, and the files that were skipped and why.
+
+A file with a single page and a folder with a single entry get a description from the
+script (marked with an invisible `<!-- frag:auto -->`). It is updated on every run until
+somebody replaces it.
 
 The first line of each README is an invisible `<!-- frag:readme root|dir|file ... -->`
 marker. It is how the scripts recognise their own files.

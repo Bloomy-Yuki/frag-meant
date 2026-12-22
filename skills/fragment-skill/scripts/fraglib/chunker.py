@@ -67,10 +67,6 @@ SIGNATURE_TYPES = {
     "function_signature", "method_signature", "getter_signature", "setter_signature",
     "constructor_signature", "factory_constructor_signature", "operator_signature",
 }
-WRAPPER_TYPES = {
-    "decorated_definition", "export_statement", "export_declaration",
-    "template_declaration", "ambient_declaration",
-}
 NAMESPACE_TYPES = {
     "namespace_definition", "namespace_declaration", "internal_module", "module",
     "linkage_specification", "mod_item", "namespace_block",
@@ -81,10 +77,13 @@ IMPORT_RE = re.compile(
     r"(?:^|_)(?:import|imports|include|use|using|require|package|extern_crate|"
     r"library|part|file_scoped_namespace)(?:_|$)"
 )
+# Imports that are ordinary calls: const x = require("x"), load(":b.bzl"), source ./lib.sh
 IMPORT_TEXT_RE = re.compile(
-    r"^\s*(?:(?:const|let|var|local)\s+[\w${}\s,:*]+=\s*)?(?:require(?:_relative)?|load)\b"
+    r"^\s*(?:(?:const|let|var|local)\s+[\w${}\s,:*]+=\s*)?(?:require(?:_relative)?|load)\s*\(?\s*['\"`]"
     r"|^\s*(?:source|\.)\s+\S"
 )
+IMPORT_CALL_RE = re.compile(r"(?:^|_)(?:call|call_expression|command|expression_statement|assignment|"
+                            r"lexical_declaration|variable_declaration)$")
 CALLABLE_RE = re.compile(
     r"(function|method|constructor|destructor|subroutine|procedure|macro_definition|"
     r"init_declaration|deinit_declaration|subscript_declaration|getter|setter|"
@@ -173,6 +172,7 @@ class Block:
     default_export: bool = False
     part: tuple[int, int] | None = None
     key: str = ""           # stable identity seed for new ids
+    absorbed: list[str] = field(default_factory=list)   # ids of old blocks now inside this one
     # Filled in by the pipeline:
     id: str = ""
     code: str = ""
@@ -225,15 +225,16 @@ class Chunker:
         self.line_bytes = [line.encode("utf-8") for line in self.lines]
         self.nlines = len(self.lines)
         self.comment_rows = self._comment_rows()
+        self.default_name = ""      # ``export default Foo`` / ``module.exports = Foo``
 
     # ---------------------------------------------------------------- utils
 
     def _t(self, node) -> str:
         return node_text(node, self.src)
 
-    def _comment_rows(self) -> set[int]:
-        """Rows that hold nothing but comments (and whitespace)."""
-        rows: set[int] = set()
+    def _comment_rows(self) -> dict[int, int]:
+        """Rows that hold nothing but comments -> first row of that comment."""
+        rows: dict[int, int] = {}
         stack = [self.tree.root_node]
         while stack:
             node = stack.pop()
@@ -245,7 +246,8 @@ class Chunker:
                     spills = r2 != _row(node.end_point)  # token ends with the newline
                     after = b"" if spills else after_line[end_col(node):]
                     if not before.strip() and not after.strip():
-                        rows.update(range(r1, r2 + 1))
+                        for r in range(r1, r2 + 1):
+                            rows.setdefault(r, r1)
                 continue
             stack.extend(node.children)
         return rows
@@ -269,9 +271,11 @@ class Chunker:
             if is_blank(line):
                 row -= 1
                 continue
-            if row in self.comment_rows and len(indent_of(line)) <= indent:
-                start = row
-                row -= 1
+            # A block comment is taken whole: its inner lines may be indented further.
+            top = self.comment_rows.get(row)
+            if top is not None and top >= floor and len(indent_of(self.lines[top])) <= indent:
+                start = top
+                row = top - 1
                 continue
             break
         return start
@@ -320,6 +324,17 @@ class Chunker:
         if left is not None and right is not None and right.type in FUNCTION_VALUE_TYPES:
             return left, right
         return None
+
+    def _module_exports(self, node):
+        """The value of ``module.exports = value``, or None."""
+        kids = named_kids(node) if node.type == "expression_statement" else []
+        value = kids[0] if len(kids) == 1 else None
+        found = False
+        while value is not None and value.type == "assignment_expression":
+            left = value.child_by_field_name("left")
+            found = found or (left is not None and self._t(left) == "module.exports")
+            value = value.child_by_field_name("right")
+        return value if found else None
 
     def _function_value(self, node):
         """For ``const f = () => {}`` style declarations: the function node."""
@@ -437,9 +452,20 @@ class Chunker:
         text_first = self.lines[item.code_start] if item.code_start < self.nlines else ""
 
         if item.core.type in ("export_statement", "export_declaration"):
+            if item.core.child_by_field_name("source") is not None:
+                item.kind, item.keyword = "import", "re-export"
+                return
             item.default_export = any(
                 (not c.is_named) and self._t(c) == "default" for c in item.core.children
             )
+            if item.default_export and t == "identifier":
+                self.default_name, item.default_export = self._t(inner), False
+        exported = self._module_exports(inner)
+        if exported is not None:
+            if exported.type == "identifier":
+                self.default_name = self._t(exported)
+            else:
+                item.default_export = True
 
         # Elixir & friends: definitions are calls (def foo do ... end)
         if t == "call":
@@ -472,7 +498,7 @@ class Chunker:
                 item.kind = "preamble"
                 return
 
-        if IMPORT_RE.search(t) or IMPORT_TEXT_RE.search(text_first):
+        if IMPORT_RE.search(t) or (IMPORT_CALL_RE.search(t) and IMPORT_TEXT_RE.search(text_first)):
             item.kind = "import"
             return
         if t in NAMESPACE_TYPES and find_body(inner) is None:
@@ -624,6 +650,9 @@ class Chunker:
             u_start = group[0].start if gi else 0
             u_end = groups[gi + 1][1][0].start - 1 if gi + 1 < len(groups) else self.nlines - 1
             units.extend(self._make_units(cat, group, u_start, u_end))
+        for b in (b for u in units for b in u.blocks if self.default_name in b.defines_top):
+            b.default_export = True
+            break
         return self._absorb(units)
 
     def _absorb(self, units: list[Unit]) -> list[Unit]:
@@ -649,7 +678,8 @@ class Chunker:
                     prev.blocks.extend(u.blocks)
                     prev.symbols = list(dict.fromkeys(prev.symbols + u.symbols))
                     if prev.kind == "imports":
-                        prev.title = "Imports and module setup"
+                        _, sep, part = prev.title.partition(" (part")
+                        prev.title = "Imports and module setup" + sep + part
                     i += 1
                     continue
                 if nxt is not None and nxt.part is None:
@@ -712,7 +742,9 @@ class Chunker:
     def _make_units(self, cat: str, group: list[Item], start: int, end: int) -> list[Unit]:
         if cat == "import":
             blocks = self._budget_blocks(group, start, end, "imports", "imports", key="imports")
-            return self._parts(Unit("imports", "", "Imports", "imports", blocks))
+            exports = [it.keyword == "re-export" for it in group]
+            title = "Re-exports" if all(exports) else "Imports and re-exports" if any(exports) else "Imports"
+            return self._parts(Unit("imports", "", title, "imports", blocks))
 
         if cat == "decl":
             names = [n for it in group for n in it.all_names()]
@@ -741,12 +773,12 @@ class Chunker:
 
         if cat == "small_fn" and len(group) > 1:
             blocks = []
-            for idx, it in enumerate(group):
-                b_start = start if idx == 0 else it.start
-                b_end = group[idx + 1].start - 1 if idx + 1 < len(group) else end
-                q = self._qual(it)
-                kind = "method" if it.qual else "function"
-                blocks.append(self._callable_block(it, b_start, b_end, q, kind))
+            runs = self._runs(group)
+            for idx, items in enumerate(runs):
+                b_start = start if idx == 0 else items[0].start
+                b_end = runs[idx + 1][0].start - 1 if idx + 1 < len(runs) else end
+                kind = "method" if items[0].qual else "function"
+                blocks.append(self._callable_block(items, b_start, b_end, [self._qual(it) for it in items], kind))
             names = [self._qual(it) for it in group]
             title = "Small functions: " + ", ".join(f"`{n}`" for n in names)
             slug = f"{slugify(names[0])}-and-{len(names) - 1}-more"
@@ -781,13 +813,30 @@ class Chunker:
     def _defines(self, item: Item, q: str) -> list[str]:
         return [item.name] if item.name and not item.qual else []
 
-    def _callable_block(self, it: Item, start: int, end: int, q: str, kind: str, container: str = "") -> Block:
-        owner = container or it.qual.replace("::", ".")
+    def _runs(self, items: list[Item]) -> list[list[Item]]:
+        """Neighbouring one-line functions read, and get formatted, as one group."""
+        runs: list[list[Item]] = []
+        for it in items:
+            prev = runs[-1][-1] if runs else None
+            if prev is not None and prev.kind == it.kind == "callable" and prev.code_start == prev.end \
+                    and it.start == it.code_start == it.end == prev.end + 1:
+                runs[-1].append(it)
+            else:
+                runs.append([it])
+        return runs
+
+    def _callable_block(self, items: list[Item], start: int, end: int, quals: list[str], kind: str,
+                        container: str = "") -> Block:
+        """One block for a function, or for a run of one-liners."""
+        owners = [container or it.qual.replace("::", ".") for it in items]
+        one = len(items) == 1
         return Block(
-            start, end, kind, f"`{q}()` — {kind}", symbol=q,
-            defines_top=[it.name] if it.name and not owner else [],
-            defines_member=[(owner, it.name)] if owner and it.name else [],
-            container=owner, key=q, default_export=it.default_export,
+            start, end, kind, ", ".join(f"`{q}()`" for q in quals) + f" — {kind}{'' if one else 's'}",
+            symbol=quals[0] if one else "",
+            defines_top=[it.name for it, owner in zip(items, owners) if it.name and not owner],
+            defines_member=[(owner, it.name) for it, owner in zip(items, owners) if owner and it.name],
+            container=owners[0] if len(set(owners)) == 1 else "", key=quals[0],
+            default_export=any(it.default_export for it in items),
         )
 
     def _statement_name(self, item: Item) -> str:
@@ -819,7 +868,8 @@ class Chunker:
         blocks: list[Block] = []
         cur, cur_items = start, []
         for item in items:
-            if cur_items and item.end - cur + 1 > self.o.max_block_lines and item.start > cur:
+            if cur_items and item.end - cur + 1 > self.o.max_block_lines and item.start > cur \
+                    and self._may_cut(item.start):
                 blocks.append(self._stmt_block(cur, item.start - 1, kind, label, cur_items, key, len(blocks)))
                 cur, cur_items = item.start, []
             cur_items.append(item)
@@ -900,6 +950,14 @@ class Chunker:
                 points += self._points_in(k.inner, k.code_start + 1, depth + 1)
         return points
 
+    def _may_cut(self, row: int) -> bool:
+        """gofmt lines up neighbouring fields, values and comments. A marker between
+        them breaks that, so only cut after a blank line or a closing bracket."""
+        if not self.lang.aligned or row == 0:
+            return True
+        above = self.lines[row - 1].strip()
+        return not above or above.endswith(("}", "},", ")", "),", "{", "(", "`", "`,", ":"))
+
     def _split_points(self, item: Item, start: int) -> list[int]:
         floor = max(start, item.code_start) + 1
         points = self._points_in(item.inner, item.code_start + 1, 0)
@@ -907,7 +965,7 @@ class Chunker:
         for prefix in (c for c in item.core.children if c.type in PREFIX_TYPES):
             if end_row(prefix) - start_row(prefix) + 1 > self.o.max_block_lines:
                 points += self._points_in(prefix, start_row(prefix) + 1, 1)
-        return [p for p in points if p >= floor]
+        return [p for p in points if p >= floor and self._may_cut(p)]
 
     def _greedy(self, start: int, end: int, cuts: list[int], limit: int) -> list[tuple[int, int]]:
         cuts = sorted(c for c in set(cuts) if start < c <= end)
@@ -972,20 +1030,26 @@ class Chunker:
             blocks[0].container = ""
             return blocks, symbols
 
-        cuts: list[tuple[int, Item]] = []
+        cuts: list[tuple[int, list[Item]]] = []
         prev_big = False
-        for m in members:
+        for run in self._runs(members):
+            m = run[0]
             big = m.kind in ("callable", "container", "namespace")
             if (big or prev_big) and m.start > it.code_start and self._starts_line(m.node):
-                cuts.append((m.start, m))
+                cuts.append((m.start, run))
             prev_big = big
         header_end = cuts[0][0] - 1 if cuts else end
         blocks = [Block(start, header_end, "header", f"`{disp}` — {kw} header", symbol=q,
                         defines_top=defines, key=f"{q}:header", default_export=it.default_export)]
         # Fields that live in the header belong to the class.
-        for idx, (cut, m) in enumerate(cuts):
+        for idx, (cut, run) in enumerate(cuts):
             b_end = cuts[idx + 1][0] - 1 if idx + 1 < len(cuts) else end
+            m = run[0]
             msym = f"{owner}.{m.name}" if m.name else owner
+            if len(run) > 1:
+                blocks.append(self._callable_block(
+                    run, cut, b_end, [f"{owner}.{r.name}" for r in run], "method", owner))
+                continue
             if m.kind == "callable":
                 blocks.extend(self._split_long(m, cut, b_end, f"`{msym}()`", msym, "method",
                                                defines=[m.name], container=owner))

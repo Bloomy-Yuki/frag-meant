@@ -30,10 +30,6 @@ _FLOAT_RE = re.compile(r"^[-+]?(\d+\.\d*|\.\d+|\d+)([eE][-+]?\d+)?$")
 _NULLS = {"", "~", "null", "Null", "NULL"}
 
 
-class YamlError(ValueError):
-    pass
-
-
 @dataclass
 class Entry:
     key: str
@@ -196,6 +192,11 @@ def _closed_quote(text: str) -> bool:
     return bool(text) and text[0] in ("'", '"') and _quote_end(text) > 0
 
 
+def _opens_quote(before: str) -> bool:
+    """Quotes only count at the start of an item: ``[don't, foo']`` has none."""
+    return before.rstrip()[-1:] in ("", "[", ",")
+
+
 def _balanced(text: str) -> bool:
     depth, quote, i = 0, "", 0
     while i < len(text):
@@ -206,7 +207,7 @@ def _balanced(text: str) -> bool:
                 continue
             if ch == quote:
                 quote = ""
-        elif ch in ("'", '"'):
+        elif ch in ("'", '"') and _opens_quote(text[:i]):
             quote = ch
         elif ch == "[":
             depth += 1
@@ -256,7 +257,7 @@ def _split_flow(body: str) -> list[str]:
                 continue
             if ch == quote:
                 quote = ""
-        elif ch in ("'", '"'):
+        elif ch in ("'", '"') and not cur.strip():
             quote = ch
             cur += ch
         elif ch in "[{":
@@ -366,8 +367,8 @@ def emit(key: str, value) -> list[str]:
     if isinstance(value, (list, tuple)):
         if not value:
             return [f"{key}: []"]
-        parts = [scalar(v) if not (isinstance(v, str) and "," in v) else json.dumps(v, ensure_ascii=False)
-                 for v in value]
+        parts = [json.dumps(v, ensure_ascii=False) if isinstance(v, str) and re.search(r"[,\[\]{}]", v)
+                 else scalar(v) for v in value]
         flow = f"{key}: [{', '.join(parts)}]"
         if len(flow) <= 100 and all(len(p) <= 40 for p in parts):
             return [flow]
@@ -376,6 +377,37 @@ def emit(key: str, value) -> list[str]:
         return [f"{key}: |"] + [f"  {line}" if line else "" for line in value.rstrip("\n").split("\n")]
     text = scalar(value)
     return [f"{key}: {text}"] if text else [f"{key}: \"\""]
+
+
+def problems(fm: FrontMatter, text_keys) -> list[str]:
+    """Unquoted text that YAML rejects, or reads differently from what was meant."""
+    def bad(item: str, flow: bool = False) -> bool:
+        item = item.strip()
+        if not item:
+            return False
+        if item[0] in "'\"":
+            end = _quote_end(item)
+            tail = item[end + 1:].strip() if end > 0 else "?"
+            return bool(tail) and not tail.startswith("#")
+        return item[0] in "&*!|>%@`{}[],#" or bool(re.search(r":(?:\s|$)|\s#", item)) \
+            or (flow and bool(re.search(r"[\[\]{}]", item)))
+
+    found = []
+    for key, entry in fm.entries.items():
+        raw = entry.raw.strip()
+        if re.match(r"^[|>][-+]?\d*$", raw):
+            continue
+        if raw.startswith("["):
+            body = " ".join([raw, *(line.strip() for line in fm.lines[entry.start + 1:entry.end + 1])])
+            hit = any(bad(item, flow=True) for item in _split_flow(body.strip()[1:-1]))
+        elif raw:
+            hit = bad(raw if key in text_keys else _strip_comment(raw))
+        else:
+            hit = any(bad(line.strip()[2:]) for line in fm.lines[entry.start + 1:entry.end + 1]
+                      if line.strip().startswith("- "))
+        if hit:
+            found.append(key)
+    return found
 
 
 # ------------------------------------------------------------ document split

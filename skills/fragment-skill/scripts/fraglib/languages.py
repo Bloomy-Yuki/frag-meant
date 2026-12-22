@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import posixpath
+import re
 from dataclasses import dataclass
 
 
@@ -20,6 +21,8 @@ class Lang:
     comment: str               # comment opener used for markers
     comment_close: str = ""    # closer for block-only comment syntaxes
     tight: bool = False        # "//frag:id" instead of "// frag:id" (Go directives)
+    doc_comments: bool = False  # plain comments above a definition are its documentation
+    aligned: bool = False      # the formatter lines up neighbouring lines (gofmt); keep them together
     package_scope: bool = False  # files in one folder see each other's names
     implicit_this: bool = False  # bare method names inside a class mean self.m
     default: bool = True
@@ -43,7 +46,7 @@ _TABLE = [
     _L("tsx", "tsx", "//", family="js"),
     _L("vue", "vue", "<!--", "-->", family="js"),
     _L("svelte", "svelte", "<!--", "-->", family="js"),
-    _L("go", "go", "//", tight=True, package_scope=True),
+    _L("go", "go", "//", tight=True, doc_comments=True, aligned=True, package_scope=True),
     _L("rust", "rust", "//"),
     _L("java", "java", "//", package_scope=True, implicit_this=True, family="jvm"),
     _L("kotlin", "kotlin", "//", package_scope=True, implicit_this=True, family="jvm"),
@@ -58,7 +61,7 @@ _TABLE = [
     _L("swift", "swift", "//", package_scope=True, implicit_this=True),
     _L("dart", "dart", "//", implicit_this=True),
     _L("php", "php", "//"),
-    _L("ruby", "ruby", "#", implicit_this=True),
+    _L("ruby", "ruby", "#", doc_comments=True, implicit_this=True),
     _L("bash", "bash", "#", family="sh"),
     _L("zsh", "zsh", "#", family="sh"),
     _L("fish", "fish", "#"),
@@ -81,7 +84,7 @@ _TABLE = [
     _L("elisp", "emacs-lisp", ";;"),
     _L("zig", "zig", "//"),
     _L("nim", "nim", "#"),
-    _L("crystal", "crystal", "#"),
+    _L("crystal", "crystal", "#", doc_comments=True),
     _L("solidity", "solidity", "//"),
     _L("sql", "sql", "--"),
     _L("gdscript", "gdscript", "#"),
@@ -94,10 +97,10 @@ _TABLE = [
     _L("make", "makefile", "#"),
     _L("cmake", "cmake", "#"),
     _L("nix", "nix", "#"),
-    _L("proto", "protobuf", "//"),
+    _L("proto", "protobuf", "//", doc_comments=True),
     _L("gleam", "gleam", "//"),
-    _L("v", "v", "//"),
-    _L("odin", "odin", "//"),
+    _L("v", "v", "//", doc_comments=True),
+    _L("odin", "odin", "//", doc_comments=True),
     _L("d", "d", "//"),
     _L("verilog", "verilog", "//"),
     _L("vhdl", "vhdl", "--"),
@@ -124,7 +127,7 @@ LANGS: dict[str, Lang] = {lang.name: lang for lang in _TABLE}
 
 # Extensions and file names the pack does not map (or maps unhelpfully).
 _EXT = {
-    ".mm": "objc", ".m": "objc", ".cu": "cuda", ".cuh": "cuda",
+    ".mm": "objc", ".cu": "cuda", ".cuh": "cuda", ".sv": "verilog", ".svh": "verilog",
     ".hpp": "cpp", ".hh": "cpp", ".hxx": "cpp", ".cxx": "cpp", ".ipp": "cpp",
     ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript",
     ".mts": "typescript", ".cts": "typescript", ".pyi": "python", ".pyw": "python",
@@ -139,6 +142,14 @@ _NAMES = {
     "rakefile": "ruby", "gemfile": "ruby", "vagrantfile": "ruby", "brewfile": "ruby",
     "podfile": "ruby", "fastfile": "ruby", "build": "starlark", "build.bazel": "starlark",
     "workspace": "starlark", "workspace.bazel": "starlark", "tiltfile": "starlark",
+}
+# Extensions that several languages share: the first pattern found near the top decides.
+_SHARED_EXT = {
+    ".m": [(r"@interface|@implementation|@protocol|@class|#import|#include", "objc"),
+           (r"^\s*(?:function|classdef)\b|^\s*%", "matlab"), (r"\(\*", ""), ("", "objc")],
+    ".v": [(r"\bendmodule\b|^\s*`\w|\balways\b|^\s*module\s+\w+\s*[(#;]", "verilog"),
+           (r"^\s*(?:Require|Theorem|Lemma|Definition|Inductive|Proof)\b", ""), ("", "v")],
+    ".cls": [(r"^\s*[%\\]|^VERSION\s", ""), (r"\b(?:class|interface|enum)\s+\w+", "apex")],
 }
 _C_SOURCES = {".c"}
 _CPP_SOURCES = {".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx"}
@@ -170,6 +181,8 @@ def detect(path: str, head: str, header_lang: str = "c") -> Lang | None:
         name = "dockerfile"
     elif ext == ".h":
         name = header_lang
+    elif ext in _SHARED_EXT:
+        name = next((lang for pattern, lang in _SHARED_EXT[ext] if re.search(pattern, head, re.M)), "")
     elif ext in _EXT:
         name = _EXT[ext]
     else:

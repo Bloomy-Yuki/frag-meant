@@ -1,2 +1,5 @@
+# Only wheels: building the grammar pack from source needs a Rust toolchain. pip then
+# picks the newest version that has a wheel for this system.
+--only-binary tree-sitter-language-pack
 tree-sitter>=0.23
-tree-sitter-language-pack>=2.0,<3
+tree-sitter-language-pack>=1.29,<3

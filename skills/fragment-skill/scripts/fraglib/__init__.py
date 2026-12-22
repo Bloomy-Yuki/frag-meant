@@ -8,12 +8,15 @@ The package is split by concern:
                  code block + hash each)
 - ``markers``    the ``frag:<id>`` comments inside the source: find, strip,
                  insert, verify
-- ``deps``       imports, references and the dependency graph between blocks
+- ``deps``       imports, references and the dependency links between blocks
+- ``store``      what earlier runs left behind; gives blocks their hash back
 - ``yamlish``    a small, predictable YAML-subset reader/writer for frontmatter
-- ``mdfile``     render and re-read fragment markdown (keeps the prose)
-- ``indexes``    README dashboards for the root, folders and files
-- ``pipeline``   the ``fragment`` command: orchestrates everything above
+- ``mdfile``     the fragment page format: render it, read it back
+- ``render``     builds all pages and READMEs, carrying over the prose
+- ``indexes``    layout of the README dashboards
+- ``pipeline``   the ``fragment`` and ``strip`` commands
 - ``checks``     ``todo``, ``validate``, ``status`` and ``find``
+- ``fill``       writes prose and assessments from JSON into the pages
 """
 
 __version__ = "0.1.0"
