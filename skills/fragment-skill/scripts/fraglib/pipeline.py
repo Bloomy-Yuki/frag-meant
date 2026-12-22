@@ -22,6 +22,7 @@ from .chunker import ChunkOptions, Chunker, Unit
 from .deps import FileFacts, build_graph, collect_imports, collect_refs
 from .indexes import DirEntry, FileRecord, FragRecord, dir_readme, file_readme, root_readme
 from .languages import LANGS, Lang, detect, header_language
+from .lean import LeanChunker
 from .markers import Annotation, MarkerScan, annotate, first_code_row, new_id, scan
 from .mdfile import (
     DESCRIPTION_TODO, DIR_TODO, FILE_TODO, INTRO_TODO, NOTES_TODO, ROOT_TODO,
@@ -40,14 +41,13 @@ EXCLUDE_DIRS = {
     "dist", "build", "target", ".next", ".nuxt", ".svelte-kit", ".turbo", ".parcel-cache",
     ".cache", "coverage", "htmlcov", ".coverage", "vendor", "third_party", "Pods",
     "DerivedData", ".gradle", ".idea", ".vscode", ".terraform", ".dart_tool", "_build",
-    ".stack-work", "elm-stuff", "zig-cache", "zig-out", ".expo", ".angular", "site-packages",
+    ".lake", ".stack-work", "elm-stuff", "zig-cache", "zig-out", ".expo", ".angular", "site-packages",
 }
 GENERATED = [
     "*.min.js", "*.min.css", "*-min.js", "*.bundle.js", "*.chunk.js", "*_pb2.py", "*_pb2_grpc.py",
     "*.pb.go", "*.pb.cc", "*.pb.h", "*.generated.*", "*.g.dart", "*.freezed.dart", "*.designer.cs",
     "*.lock", "package-lock.json", "*.snap", "*.d.ts.map", "*.map",
 ]
-MAX_FILE_BYTES = 1_000_000
 OPTION_DEFAULTS = {
     "max_block_lines": 80, "max_md_lines": 300, "small_lines": 6, "annotate": True,
     "langs": None, "all_langs": False, "exclude": [],
@@ -241,9 +241,6 @@ def discover(cfg: Config) -> tuple[list[tuple[str, Lang]], list[Skipped]]:
             continue
         if size == 0:
             continue
-        if size > MAX_FILE_BYTES:
-            skipped.append(Skipped(rel, "larger than 1 MB"))
-            continue
         with open(path, "rb") as fh:
             head = fh.read(4096)
         if b"\0" in head:
@@ -254,6 +251,9 @@ def discover(cfg: Config) -> tuple[list[tuple[str, Lang]], list[Skipped]]:
         if allow is not None and lang.name not in allow:
             continue
         if allow is None and not lang.default and not all_langs:
+            continue
+        if size > lang.max_bytes:
+            skipped.append(Skipped(rel, f"larger than {lang.max_bytes // 1_000_000} MB"))
             continue
         files.append((rel, lang))
     return files, skipped
@@ -371,7 +371,7 @@ def _assign_ids(work: Work, used: set[str], claimed: set[str]) -> None:
             chosen = next((i for i in lead + inner if i not in claimed), None)
             if chosen is None:
                 code = normalize_code(lines[b.start:b.end + 1])
-                chosen = new_id(f"{work.rel}\0{b.key}\0{code}", used | claimed)
+                chosen = new_id(f"{work.rel}\0{b.key}\0{code}", used, claimed)
             claimed.add(chosen)
             b.id = chosen
 
@@ -459,7 +459,7 @@ def run(cfg: Config, dry_run: bool = False, log=print) -> dict:
     annotate_on = bool(cfg.options.get("annotate", True))
     for w in works:
         w.tree = parse(w.lang.name, w.scan.clean)
-        w.chunker = Chunker(w.scan.clean, w.tree, w.lang, opts)
+        w.chunker = (LeanChunker if w.lang.name == "lean" else Chunker)(w.scan.clean, w.tree, w.lang, opts)
         w.units = w.chunker.chunk()
         _assign_ids(w, used, claimed)
         w.ann = annotate(w.scan, w.original, w.units, w.lang, annotate_on)
@@ -477,6 +477,9 @@ def run(cfg: Config, dry_run: bool = False, log=print) -> dict:
     # 3. dependency graph
     facts = []
     for w in works:
+        if w.lang.name == "lean":
+            facts.append(FileFacts(w.rel, w.lang, w.units, [], [], lean=w.chunker))
+            continue
         src = w.scan.clean.encode("utf-8")
         facts.append(FileFacts(w.rel, w.lang, w.units, collect_refs(w.tree, src),
                                collect_imports(w.tree, src, w.lang)))

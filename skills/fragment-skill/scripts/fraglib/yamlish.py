@@ -196,6 +196,11 @@ def _closed_quote(text: str) -> bool:
     return bool(text) and text[0] in ("'", '"') and _quote_end(text) > 0
 
 
+def _opens_quote(before: str) -> bool:
+    """Quotes only count at the start of an item: ``[don't, foo']`` has none."""
+    return before.rstrip()[-1:] in ("", "[", ",")
+
+
 def _balanced(text: str) -> bool:
     depth, quote, i = 0, "", 0
     while i < len(text):
@@ -206,7 +211,7 @@ def _balanced(text: str) -> bool:
                 continue
             if ch == quote:
                 quote = ""
-        elif ch in ("'", '"'):
+        elif ch in ("'", '"') and _opens_quote(text[:i]):
             quote = ch
         elif ch == "[":
             depth += 1
@@ -256,7 +261,7 @@ def _split_flow(body: str) -> list[str]:
                 continue
             if ch == quote:
                 quote = ""
-        elif ch in ("'", '"'):
+        elif ch in ("'", '"') and not cur.strip():
             quote = ch
             cur += ch
         elif ch in "[{":

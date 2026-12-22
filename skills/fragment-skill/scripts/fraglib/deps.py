@@ -638,6 +638,7 @@ class FileFacts:
     units: list
     refs: list[Ref]
     imports: list[ImportInfo]
+    lean: object = None            # LeanChunker; Lean files are linked by ``lean.link``
 
 
 @dataclass
@@ -653,6 +654,16 @@ _RANK = {"function": 0, "method": 0, "class": 0, "header": 0, "struct": 0, "inte
 
 
 def build_graph(files: list[FileFacts]) -> Graph:
+    lean_files = [f for f in files if f.lean is not None]
+    graph = _build_graph([f for f in files if f.lean is None])
+    if lean_files:
+        from . import lean
+
+        lean.link(lean_files, graph)
+    return graph
+
+
+def _build_graph(files: list[FileFacts]) -> Graph:
     langs = {f.rel: f.lang for f in files}
     resolver = Resolver(langs)
     top: dict[str, dict[str, list[BlockRef]]] = defaultdict(lambda: defaultdict(list))

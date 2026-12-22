@@ -19,6 +19,8 @@ SUGGESTED_CATEGORIES = {
     "auth", "security", "crypto", "parsing", "validation", "serialization", "data-model",
     "business-logic", "algorithm", "concurrency", "caching", "logging", "error-handling",
     "util", "test", "build", "glue", "generated", "deprecated", "types", "state",
+    # Lean
+    "main-result", "definition", "lemma", "axiom", "notation", "computation",
 }
 
 
@@ -137,6 +139,7 @@ def _source_lines(root: Path, rel: str, cache: dict) -> list[str] | None:
 def validate(out: Path, root: Path | None, strict: bool = False) -> Report:
     rep = Report()
     cache: dict = {}
+    marker_ids: dict[str, set[str]] = {}
     seen_ids: dict[str, str] = {}
     todo_level = "error" if strict else "warning"
     for d in iter_docs(out):
@@ -233,10 +236,11 @@ def validate(out: Path, root: Path | None, strict: bool = False) -> Report:
             if src is None:
                 rep.add(d.rel, "error", f"source file {source} not found")
                 continue
-            text = "".join(src)
+            if source not in marker_ids:
+                marker_ids[source] = {i for ln in src if "frag:" in ln for i in ID_RE.findall(ln)}
             for bid in doc.order:
                 b = doc.blocks[bid]
-                if f"frag:{bid}" not in text:
+                if bid not in marker_ids[source]:
                     rep.add(d.rel, "warning", f"block {bid}: no `frag:{bid}` marker in {source}")
                 if b.lines and b.code is not None:
                     a, z = b.lines

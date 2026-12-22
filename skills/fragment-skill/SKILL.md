@@ -1,6 +1,6 @@
 ---
 name: fragment-skill
-description: Turn a codebase, especially AI-generated code, into a reviewable "fragment tree". The tree is a folder of markdown files that mirrors the source, with one page per function, class or import group. Each page has YAML frontmatter (reviewed_by_human, code_health 1-10, exceptions, risk, side effects ...), links to the code it depends on and the code that uses it, and a short explanation under every code block. Each snippet in the source gets a matching `frag:<hash>` comment. Use this whenever someone wants to review, audit, understand, onboard onto or troubleshoot code they did not write (AI output, a large PR, an unfamiliar repo), asks to "fragment", "chunk", "break down" or "map" code for human review, wants per-function review tracking or review notes, or says something like "explain this codebase piece by piece so I can check it", even if they never say "fragment".
+description: Turn a codebase, especially AI-generated code, into a reviewable "fragment tree". The tree is a folder of markdown files that mirrors the source, with one page per function, class or import group. Each page has YAML frontmatter (reviewed_by_human, code_health 1-10, exceptions, risk, side effects ...), links to the code it depends on and the code that uses it, and a short explanation under every code block. Each snippet in the source gets a matching `frag:<hash>` comment. Use this whenever someone wants to review, audit, understand, onboard onto or troubleshoot code they did not write (AI output, a large PR, an unfamiliar repo), wants to dissect or audit a Lean 4 proof or formalization, asks to "fragment", "chunk", "break down" or "map" code for human review, wants per-function review tracking or review notes, or says something like "explain this codebase piece by piece so I can check it", even if they never say "fragment".
 license: MIT
 compatibility: Needs Python 3.11+ with tree-sitter and tree-sitter-language-pack. Grammars (about 40 MB) are downloaded on first use.
 ---
@@ -90,6 +90,9 @@ checklist for AI-written code, and a worked example, is in
 [references/review-guide.md](references/review-guide.md). Read it before your first
 fragment.
 
+**Lean files:** the fields mean something different for a proof. Read
+[references/lean-guide.md](references/lean-guide.md) as well before you fill in a `.lean` page.
+
 After the fragments, write the README descriptions: files first, then folders, then the
 root. A summary is easier to write once the details are done.
 
@@ -150,7 +153,11 @@ Hand out the work by folder. Give each sub-agent the absolute path of this skill
 fragment folders it owns, and the instruction to follow
 `references/review-guide.md` and never touch the review fields. When they are done, one
 agent writes the folder and root README descriptions and runs `validate` and `fragment`
-for the whole tree. Start with the code the user cares about most, or with entry points
+for the whole tree. For Lean, `scripts/frag_batch.py` is much cheaper than editing pages one by
+one: `plan` and `export` make worksheets, each agent follows
+[references/lean-batch-brief.md](references/lean-batch-brief.md) and writes one answer file, and
+`check` / `apply` test the LaTeX, names and line numbers before anything is written (needs
+`npm install katex` in the work folder). Try one batch and read it before starting many. Start with the code the user cares about most, or with entry points
 and anything that touches money, auth, data deletion or concurrency.
 
 ## Command reference
@@ -177,7 +184,7 @@ functions this short are packed several to a page), `--max-md-lines` (default 30
 - **Grammar download fails**: the first use of each language downloads a grammar bundle,
   so check the network or proxy, then run `frag.py doctor --prefetch .`.
 - **A file is missing from the tree**: it may be in an unsupported or opt-in language
-  (see `fraglib/languages.py`), ignored by git, generated or minified, or over 1 MB. The
+  (see `fraglib/languages.py`), ignored by git, generated or minified, or over 1 MB (Lean: 32 MB). The
   root README lists the files that were skipped for a reason other than language.
 - **Pages too big or too small**: adjust `--max-block-lines` / `--small-lines` and re-run.
   The notes follow the hashes.

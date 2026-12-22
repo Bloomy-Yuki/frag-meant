@@ -12,7 +12,7 @@ comment, so a string that happens to contain ``# frag:...`` is never touched.
 The fragmenter never edits code around markers. It strips every marker,
 chunks the clean text, then writes the markers back in the right places. Before
 anything is written, the old and new files are parsed and compared
-(``parsing.tree_signature``, plus ``ast`` for Python). If anything other than
+(``parsing.tree_signature``, plus ``ast`` for Python; the token stream for Lean). If anything other than
 comments changed, the file is left alone.
 """
 
@@ -78,11 +78,11 @@ def scan(text: str, tree) -> MarkerScan:
     return MarkerScan("".join(clean_lines), clean_lines, detect_newline(text), before, len(rows))
 
 
-def new_id(seed: str, used: set[str]) -> str:
+def new_id(seed: str, *used: set[str]) -> str:
     salt = 0
     while True:
         h = hashlib.sha256(f"{seed}\0{salt}".encode("utf-8", "surrogatepass")).hexdigest()[:ID_LEN]
-        if h not in used:
+        if not any(h in ids for ids in used):
             return h
         salt += 1
 
@@ -167,6 +167,11 @@ def _python_ast_equal(a: str, b: str) -> bool | None:
 
 def same_program(lang: Lang, a: str, b: str) -> tuple[bool, str]:
     """True if ``a`` and ``b`` differ only in comments / whitespace."""
+    if lang.name == "lean":
+        from . import lean
+
+        same = lean.signature(lean.parse(a)) == lean.signature(lean.parse(b))
+        return same, "" if same else "tokens changed"
     try:
         sa = tree_signature(parse(lang.name, a), a.encode("utf-8"))
         sb = tree_signature(parse(lang.name, b), b.encode("utf-8"))
@@ -179,6 +184,14 @@ def same_program(lang: Lang, a: str, b: str) -> tuple[bool, str]:
         if eq is False:
             return False, "python AST changed"
     return True, ""
+
+
+def _safe(lang: Lang, scan_: MarkerScan, text: str, n_markers: int) -> tuple[bool, str]:
+    """The program is unchanged, and every marker can be found (and stripped) again."""
+    ok, why = same_program(lang, scan_.clean, text)
+    if ok and scan(text, parse(lang.name, text)).count != n_markers:
+        return False, "a marker would end up inside a comment"
+    return ok, why
 
 
 def annotate(scan_: MarkerScan, original: str, units, lang: Lang, enabled: bool) -> Annotation:
@@ -196,14 +209,14 @@ def annotate(scan_: MarkerScan, original: str, units, lang: Lang, enabled: bool)
     text, mapping = render(scan_, placements, lang)
     if text == original:
         return Annotation(text, mapping, "unchanged")
-    ok, why = same_program(lang, scan_.clean, text)
+    ok, why = _safe(lang, scan_, text, len(placements))
     if ok:
         return Annotation(text, mapping, "annotated")
     # Fall back to one marker per unit (outside of function bodies).
     first_ids = {u.blocks[0].id for u in units}
     reduced = [p for p in placements if p[1] in first_ids]
     text2, mapping2 = render(scan_, reduced, lang)
-    ok2, _ = same_program(lang, scan_.clean, text2)
+    ok2, _ = _safe(lang, scan_, text2, len(reduced))
     if ok2:
         if text2 == original:
             return Annotation(text2, mapping2, "unchanged", why)

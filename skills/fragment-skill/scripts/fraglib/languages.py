@@ -1,7 +1,7 @@
 """Which files we fragment, and how to write a ``frag:<id>`` comment in each.
 
 Every language here must exist in tree-sitter-language-pack (the ``name`` is
-the pack's grammar name). ``default=False`` marks markup, styling and data
+the pack's grammar name), except Lean, which has its own parser (``lean.py``). ``default=False`` marks markup, styling and data
 formats: they are only fragmented when asked for (``--all-langs`` or
 ``--langs``).
 """
@@ -24,6 +24,7 @@ class Lang:
     implicit_this: bool = False  # bare method names inside a class mean self.m
     default: bool = True
     family: str = ""           # languages that can import each other
+    max_bytes: int = 1_000_000  # larger files are skipped
 
     def marker(self, frag_id: str) -> str:
         sep = "" if self.tight else " "
@@ -71,6 +72,8 @@ _TABLE = [
     _L("erlang", "erlang", "%"),
     _L("haskell", "haskell", "--"),
     _L("elm", "elm", "--"),
+    # Published proofs are often a single file of several MB.
+    _L("lean", "lean4", "--", max_bytes=32_000_000),
     _L("purescript", "purescript", "--"),
     _L("ocaml", "ocaml", "(*", "*)"),
     _L("fsharp", "fsharp", "//"),
@@ -131,7 +134,7 @@ _EXT = {
     ".bzl": "starlark", ".star": "starlark", ".tf": "terraform", ".tfvars": "terraform",
     ".gd": "gdscript", ".kts": "kotlin", ".gradle": "groovy", ".rake": "ruby",
     ".gemspec": "ruby", ".psm1": "powershell", ".ps1": "powershell", ".exs": "elixir",
-    ".dockerfile": "dockerfile", ".mk": "make", ".cmake": "cmake",
+    ".lean": "lean", ".dockerfile": "dockerfile", ".mk": "make", ".cmake": "cmake",
 }
 _NAMES = {
     "dockerfile": "dockerfile", "containerfile": "dockerfile", "makefile": "make",

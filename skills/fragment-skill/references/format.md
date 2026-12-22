@@ -45,6 +45,11 @@ Pages are named `NN-<symbol>.md` in source order. Packs of small functions are
   module setup"), otherwise the page that follows (or precedes it at the end of a file).
 - Namespaces that wrap classes (C#, C++, Ruby modules, TS namespaces) are see-through:
   their members become the units.
+- **Lean:** a theorem whose proof is longer than 6 lines gets a `statement` block and one or
+  more `proof` blocks. Short theorems and short definitions are packed separately, and
+  `axiom` / `opaque` always get their own page. `end` closes the page before it.
+  `namespace`, `open` and `variable` lines join the declaration they introduce, or get a
+  `commands` page when there are many. `symbols` holds fully qualified names.
 - Units tile the file and blocks tile their unit, so every source line appears in exactly
   one code block. Comments and decorators directly above a definition belong to it.
 
@@ -166,7 +171,7 @@ run (the description, or the previous block's notes). It is never dropped.
   | JS/TS, Java, Kotlin, C#, C++, Rust, Swift, Dart, PHP, Scala, Zig ... | `// frag:3f9a1c2e` |
   | Go | `//frag:3f9a1c2e` (directive style, kept out of godoc) |
   | C | `/* frag:3f9a1c2e */` (valid in C89) |
-  | Lua, SQL, Haskell, Elm, Ada | `-- frag:3f9a1c2e` |
+  | Lua, SQL, Haskell, Elm, Ada, Lean | `-- frag:3f9a1c2e` |
   | Lisps | `;; frag:3f9a1c2e` |
   | Erlang, MATLAB | `% frag:3f9a1c2e` |
   | OCaml | `(* frag:3f9a1c2e *)` |
@@ -177,7 +182,8 @@ run (the description, or the previous block's notes). It is never dropped.
 - A line counts as a marker only when tree-sitter says it is a comment. A string that
   happens to contain `# frag:...` is never touched.
 - Before a file is written, the old and new versions are parsed and compared: the same
-  syntax tree once comments are ignored (and, for Python, the same `ast`). If inner
+  syntax tree once comments are ignored (for Python also the same `ast`; for Lean the same
+  tokens, docstrings included), and every marker must be findable again. If inner
   markers would change anything, only unit-level markers are written. If even those would,
   the file is left unchanged and its pages say "marker not in source".
 - Each block also stores `sha`, a hash of its normalised code (trailing whitespace and
@@ -239,12 +245,13 @@ them all. Options given on the command line are saved here.
 
 ## Languages
 
-All of these are parsed with tree-sitter through `tree-sitter-language-pack`:
+All of these except Lean, which has its own scanner (`fraglib/lean.py`), are parsed with
+tree-sitter through `tree-sitter-language-pack`:
 
 - **Fragmented by default:** Python, JavaScript, TypeScript/TSX, Vue, Svelte, Go, Rust,
   Java, Kotlin, Scala, Groovy, C#, C, C++, Objective-C, CUDA, Swift, Dart, PHP, Ruby,
   Bash, Zsh, Fish, PowerShell, Lua, Perl, R, Julia, Elixir, Erlang, Haskell, Elm,
-  PureScript, OCaml, F#, Clojure, Scheme, Racket, Common Lisp, Emacs Lisp, Zig, Nim,
+  PureScript, OCaml, F#, Clojure, Scheme, Racket, Common Lisp, Emacs Lisp, Lean 4, Zig, Nim,
   Crystal, Solidity, SQL, GDScript, GLSL, HLSL, WGSL, Terraform/HCL, Dockerfile, Make,
   CMake, Nix, Protobuf, Gleam, V, Odin, D, Verilog, VHDL, MATLAB, Fortran, Ada, Tcl, AWK,
   Starlark, Haxe and Apex.
@@ -256,5 +263,5 @@ All of these are parsed with tree-sitter through `tree-sitter-language-pack`:
 Splitting is grammar-agnostic, using node-type naming conventions plus special cases for
 Go receivers, Rust impls, C declarators, Dart split signatures, Elixir `def` calls, JS
 `obj.method = function` assignments and similar. Precise import resolution exists for
-Python, JS/TS, Go, Rust, JVM languages, C/C++, C#, PHP, Ruby, Lua, Dart, Elixir and
+Python, JS/TS, Go, Rust, Lean, JVM languages, C/C++, C#, PHP, Ruby, Lua, Dart, Elixir and
 shell. Other languages link by same-file names and same-folder packages.

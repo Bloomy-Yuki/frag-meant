@@ -88,6 +88,26 @@ Calls `render()` and always answers 200.
 - **Limits:** no routing, no error status.
 ````
 
+## Lean 4 proofs
+
+`.lean` files work out of the box, which makes this useful for taking apart large
+machine-written proofs. Lean's kernel already checks that a proof proves its statement.
+What it cannot check is whether the statement says what the paper or press release claims,
+so the pages are built around that question:
+
+- **Statement and proof are separate blocks**, each with its own hash and its own `uses`
+  links. You can read every statement and skip the proofs, or the other way round.
+- **Links resolve names the way Lean does** (namespaces, `open`, transitive imports), so
+  from a headline theorem you can click through to the definitions it rests on.
+- **`axiom` and `opaque` always get their own page**, so nothing taken on trust hides in a
+  pack of small lemmas.
+- Long proofs are cut at their outermost tactic steps. `open ... in`, attributes, docstrings
+  and `variable` lines stay with the declaration they belong to.
+
+How to review a proof: [`references/lean-guide.md`](skills/fragment-skill/references/lean-guide.md).
+Lean itself is not needed and is never run, so **a fragment tree is not evidence that a proof
+compiles**. Check that separately with `lake build` and `#print axioms`.
+
 ## Install
 
 The skill is the folder [`skills/fragment-skill`](skills/fragment-skill). It follows the
@@ -152,10 +172,12 @@ python3 $S/frag.py strip                   # remove all frag: markers from the s
 
 ## How it works
 
-- **Parsing:** every language is parsed with [tree-sitter](https://tree-sitter.github.io)
+- **Parsing:** every language except Lean is parsed with [tree-sitter](https://tree-sitter.github.io)
   via [tree-sitter-language-pack](https://pypi.org/project/tree-sitter-language-pack/).
   About 70 languages are fragmented by default (Python, JS/TS, Go, Rust, Java, Kotlin, C#,
-  C/C++, Swift, Ruby, PHP, ...); markup, styles and data formats are opt-in.
+  C/C++, Swift, Ruby, PHP, ...); markup, styles and data formats are opt-in. Lean has its
+  own scanner, because its syntax can be extended from inside a file and the tree-sitter
+  grammar fails on most files that use Mathlib.
 - **Units and blocks:** one page per function, class, big statement, import group, or
   pack of tiny functions. Classes are split into a header block and one block per method,
   and long functions are split at statement boundaries. Every source line lands in
@@ -187,7 +209,11 @@ python3 -m venv .venv && .venv/bin/pip install -r skills/fragment-skill/scripts/
   followed, and very common names are ignored on purpose.
 - Huge single statements, such as a 400-line string template, stay one block, because a
   marker inside a string would change the program.
-- Files that can't hold comments (JSON) and files over 1 MB are not fragmented.
+- Files that can't hold comments (JSON) and files over 1 MB (Lean: 32 MB) are not
+  fragmented.
+- Lean: commands are recognised by keyword, so a project's own command macros are read as
+  part of the command above them. Dot notation (`D.foo`) is linked when `D` has a
+  declared type, not when Lean has to infer it.
 - The first run per language needs network access to download the grammar.
 
 ## License

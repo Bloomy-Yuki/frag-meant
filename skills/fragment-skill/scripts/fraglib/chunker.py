@@ -231,9 +231,9 @@ class Chunker:
     def _t(self, node) -> str:
         return node_text(node, self.src)
 
-    def _comment_rows(self) -> set[int]:
-        """Rows that hold nothing but comments (and whitespace)."""
-        rows: set[int] = set()
+    def _comment_rows(self) -> dict[int, int]:
+        """Rows that hold nothing but comments -> first row of that comment."""
+        rows: dict[int, int] = {}
         stack = [self.tree.root_node]
         while stack:
             node = stack.pop()
@@ -245,7 +245,8 @@ class Chunker:
                     spills = r2 != _row(node.end_point)  # token ends with the newline
                     after = b"" if spills else after_line[end_col(node):]
                     if not before.strip() and not after.strip():
-                        rows.update(range(r1, r2 + 1))
+                        for r in range(r1, r2 + 1):
+                            rows.setdefault(r, r1)
                 continue
             stack.extend(node.children)
         return rows
@@ -269,9 +270,11 @@ class Chunker:
             if is_blank(line):
                 row -= 1
                 continue
-            if row in self.comment_rows and len(indent_of(line)) <= indent:
-                start = row
-                row -= 1
+            # A block comment is taken whole: its inner lines may be indented further.
+            top = self.comment_rows.get(row)
+            if top is not None and top >= floor and len(indent_of(self.lines[top])) <= indent:
+                start = top
+                row = top - 1
                 continue
             break
         return start
@@ -607,10 +610,13 @@ class Chunker:
 
     # ------------------------------------------------------------ chunking
 
+    def _top_items(self) -> list[Item]:
+        return self._flatten(self._items(self.tree.root_node))
+
     def chunk(self) -> list[Unit]:
         if not any(line.strip() for line in self.lines):
             return []
-        items = self._flatten(self._items(self.tree.root_node))
+        items = self._top_items()
         self._attach_all(items, floor=0)
         # The module docstring, "use strict", <?php ... ride along with what follows.
         while len(items) > 1 and items[0].kind == "preamble":
