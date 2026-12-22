@@ -1,0 +1,30 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Cache tree-sitter grammars
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/tree-sitter-language-pack
+          key: grammars-${{ runner.os }}-${{ hashFiles('skills/fragment-skill/scripts/requirements.txt') }}
+      - name: Install dependencies
+        run: pip install -r skills/fragment-skill/scripts/requirements.txt
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+      - name: Example fragments are valid and up to date
+        run: |
+          python skills/fragment-skill/scripts/frag.py validate -o examples/shortener/fragments --strict

@@ -1,0 +1,195 @@
+# frag-meant
+
+**`fragment-skill`: an agent skill that breaks code into small, reviewable markdown
+fragments, so people can review AI-written code faster and troubleshoot it without
+getting lost.**
+
+Point your coding agent at a codebase and it produces a *fragment tree*: a folder of
+markdown that mirrors your source, with one page per function, class or import group.
+Each page carries:
+
+- **YAML frontmatter** for review tracking and triage: `reviewed_by_human`,
+  `code_health` (1-10), `risk`, `exceptions` (what can break the code), `side_effects`,
+  `security_notes`, `tested_by`, `suggestions`, plus a reviewer log
+- **Links** to the pages of the code it depends on, and of the code that uses it
+- **The code itself**, split into blocks. Each block has a one-line intro above it and a
+  short explanation below it: what it does, what it can do, and where its limits are
+- **A unique hash under every block** (`frag:3f9a1c2e`). The same hash is written as a
+  comment directly above that snippet in the source, so code and review notes point at
+  each other
+
+Python scripts do the mechanical part: parsing with tree-sitter, splitting, hashing,
+inserting markers, linking, indexing, and keeping everything in sync when the code
+changes. The agent writes the explanations and the assessment. A human does the review.
+
+```
+your-project/
+├── src/server.py              # gets one-line markers:  # frag:1731e834
+└── fragments/
+    ├── README.md              # dashboard: progress, "needs attention", map
+    └── src/
+        ├── README.md          # folder overview
+        └── server.py/
+            ├── README.md      # file overview + table of fragments
+            ├── 01-imports.md
+            ├── 02-Handler.md  # class: header block + one block per method
+            └── 03-serve.md
+```
+
+See a complete, filled-in example in **[`examples/shortener/fragments`](examples/shortener/fragments/README.md)**
+(a small AI-written URL shortener with a few realistic flaws).
+
+## What a fragment looks like
+
+````markdown
+---
+reviewed_by_human: false
+reviewer:
+reviewed_at:
+review_notes:
+summary: Request handler that serves the config on GET and swallows render errors.
+category: [api, error-handling]
+code_health: 5
+risk: medium
+exceptions:
+  - "render() hides every exception and the client still gets 200 with an empty body (L29)"
+side_effects: [Writes the HTTP response]
+security_notes: []
+tested_by: []
+suggestions: [Return 500 when render() fails, and log the exception]
+stale: false
+id: 04ede872
+source: app/server.py
+lines: 14-31
+...
+---
+# `Handler` · class
+
+Request handler for the tiny config server. Start with `render()`: it swallows every
+exception and returns an empty body.
+
+**Depends on:** nothing else in this project.
+**Used by:** [`serve()`](03-serve.md#frag-12b8e5c8)
+
+## 2 · `Handler.do_GET()` — method
+
+Builds the response body and sends it with status 200.
+
+```python
+    def do_GET(self):
+        body = self.render()
+        ...
+```
+<sub>`frag:1731e834` · L20–24 · uses `Handler.render()`</sub>
+
+Calls `render()` and always answers 200.
+
+- **Can do:** serve any GET path.
+- **Limits:** no routing, no error status.
+````
+
+## Install
+
+The skill is the folder [`skills/fragment-skill`](skills/fragment-skill). It follows the
+[Agent Skills](https://agentskills.io) format (`SKILL.md` + `scripts/` + `references/`),
+so it works with Claude Code, OpenCode, Codex and other agents that load skills.
+
+```bash
+# any agent that supports skills, via the skills CLI
+npx skills add Bloomy-Yuki/frag-meant
+
+# or by hand: clone, then copy (or symlink) the skill folder
+git clone https://github.com/Bloomy-Yuki/frag-meant.git
+cp -r frag-meant/skills/fragment-skill ~/.claude/skills/            # Claude Code (user)
+cp -r frag-meant/skills/fragment-skill .claude/skills/              # Claude Code (one project)
+cp -r frag-meant/skills/fragment-skill ~/.config/opencode/skills/   # OpenCode
+```
+
+**Dependencies:** Python 3.11+ plus `tree-sitter` and `tree-sitter-language-pack`.
+The easiest way to get them:
+
+```bash
+python3 ~/.claude/skills/fragment-skill/scripts/frag.py doctor --install
+```
+
+This creates a private virtualenv in `~/.cache/frag-meant/venv`, and `frag.py` switches to
+it automatically from then on. Alternatives: `uv run .../frag.py ...` (the script has
+inline dependency metadata), or `pip install -r scripts/requirements.txt` in your own
+environment. Grammars for the languages you use (about 40 MB) are downloaded on first use.
+
+## Use
+
+Ask your agent, for example:
+
+> Fragment `src/` for review. It was mostly written by an AI and I want to go through it
+> function by function.
+
+The skill tells the agent to:
+
+1. confirm the scope and that the source will get `frag:` comments (commit first, or use `--no-annotate`)
+2. run `frag.py fragment <paths>` to build the skeleton (empty frontmatter, hashes and links ready)
+3. loop over `frag.py todo`, writing each page's frontmatter, description, block intros and notes
+4. run `frag.py validate --strict` until it passes, then `frag.py fragment` to refresh the dashboards
+5. tell you where to start and what the main findings are
+
+Then you review. Open `fragments/README.md`, work through **needs attention**, and set
+`reviewed_by_human: true`, `reviewer` and `reviewed_at` on each page you accept. When the
+code changes, re-run `frag.py fragment`. Changed snippets are flagged ⚠ stale, their pages
+go back to unreviewed, and everything else keeps its notes and review status.
+
+### The scripts on their own
+
+```bash
+S=skills/fragment-skill/scripts
+python3 $S/frag.py fragment src            # build or refresh (adds markers to the source)
+python3 $S/frag.py fragment src --dry-run  # show what would change
+python3 $S/frag.py todo                    # what still needs writing
+python3 $S/frag.py validate --strict       # values, structure, pages still match the source
+python3 $S/frag.py status --files          # review progress
+python3 $S/frag.py find 3f9a1c2e           # where a hash lives (page + source line)
+python3 $S/frag.py strip                   # remove all frag: markers from the source
+```
+
+## How it works
+
+- **Parsing:** every language is parsed with [tree-sitter](https://tree-sitter.github.io)
+  via [tree-sitter-language-pack](https://pypi.org/project/tree-sitter-language-pack/).
+  About 70 languages are fragmented by default (Python, JS/TS, Go, Rust, Java, Kotlin, C#,
+  C/C++, Swift, Ruby, PHP, ...); markup, styles and data formats are opt-in.
+- **Units and blocks:** one page per function, class, big statement, import group, or
+  pack of tiny functions. Classes are split into a header block and one block per method,
+  and long functions are split at statement boundaries. Every source line lands in
+  exactly one block.
+- **Markers:** one comment line above each snippet, in the language's own comment syntax
+  (`# frag:…`, `// frag:…`, Go `//frag:…`, C `/* frag:… */`, ...). Before any file is
+  written, the original and the annotated version are parsed and compared (plus Python's
+  `ast`). If anything other than comments would change, the file is left alone.
+- **Sync:** re-running carries over everything people wrote, keyed by hash, even when code
+  moves between files. Code blocks, links and indexes are regenerated, and changed
+  snippets are flagged. Nothing is written when nothing changed.
+- **Dependencies:** imports are resolved to project files for the major languages, and
+  identifiers are matched against definitions to build **Depends on / Used by**. It is a
+  heuristic: it prefers missing a link to inventing one.
+
+Full format reference: [`references/format.md`](skills/fragment-skill/references/format.md).
+Guide the agent follows when writing: [`references/review-guide.md`](skills/fragment-skill/references/review-guide.md).
+
+## Development
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r skills/fragment-skill/scripts/requirements.txt
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+## Limitations
+
+- Dependency links are name-based. Dynamic dispatch, reflection and string lookups aren't
+  followed, and very common names are ignored on purpose.
+- Huge single statements, such as a 400-line string template, stay one block, because a
+  marker inside a string would change the program.
+- Files that can't hold comments (JSON) and files over 1 MB are not fragmented.
+- The first run per language needs network access to download the grammar.
+
+## License
+
+[MIT](LICENSE)
