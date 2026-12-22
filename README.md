@@ -226,6 +226,11 @@ python3 -m venv .venv && .venv/bin/pip install -r skills/fragment-skill/scripts/
   declared type, not when Lean has to infer it.
 - The first run needs network access to download the grammars.
 
+## Contributors
+
+- [@Bloomy-Yuki](https://github.com/Bloomy-Yuki)
+- Claude (Anthropic), through [Claude Code](https://claude.com/claude-code)
+
 ## License
 
 [MIT](LICENSE)
