@@ -187,7 +187,7 @@ _ENDS_IN_RE = re.compile(r"\sin\s*$")
 _OPENERS, _CLOSERS = "([{⟨⦃", ")]}⟩⦄"
 _BRACKET_RE = re.compile(r"[()\[\]{}⟨⟩⦃⦄]")
 _SIG_RE = re.compile(
-    r"[()\[\]{}⟨⟩⦃⦄]|:=|(?<![\w.'])(?:let|have|letI|haveI|let_fun|where)(?![\w'])|^[ \t]*\|(?=\s)", re.M)
+    r"[()\[\]{}⟨⟩⦃⦄]|:=|(?<![\w.'])(?:let|have|letI|haveI|let_fun|where|match)(?![\w'])|^[ \t]*\|(?=\s)", re.M)
 _BINDER_RE = re.compile(
     r"[(\[{⦃]\s*(?P<a>[^()\[\]{}⦃⦄:=,\n]+?)\s*:(?!=)"
     r"|(?<![\w.'])(?:fun|λ|intro|intros|rintro|have|let|set|suffices|choose|ext|funext|rename_i|generalize)\s+"
@@ -248,10 +248,14 @@ def _head(s: str, i: int = 0) -> tuple[Head | None, list[str]]:
             continue
         m = _WORD_RE.match(s, i)
         if m is None:
-            return None, opens
+            # Text we cannot read is still a command. Calling it an unfinished
+            # prefix would make it swallow every command below it.
+            return (Head("attribute", "", i, i) if i < len(s) else None), opens
         w = m.group()
         if w in MODIFIERS:
             i = m.end()
+            if s.startswith("[", i):  # ``scoped[Namespace] attribute ...``
+                i = _skip_brackets(s, i)
             continue
         if w in _PREFIXABLE:
             nxt = _IN_NEXT_RE.search(s, m.end())
@@ -399,6 +403,7 @@ def proof_start(tree: LeanTree, cmd: Command) -> int | None:
     """First row of a theorem's proof, or None when it shares the statement's lines."""
     masked = tree.masked
     depth = nested = 0
+    in_match = False
     for m in _SIG_RE.finditer(masked, cmd.heads[0].name_end, cmd.end):
         tok = m.group()
         if tok in _OPENERS:
@@ -407,7 +412,11 @@ def proof_start(tree: LeanTree, cmd: Command) -> int | None:
             depth -= 1
         elif depth > 0:
             continue
+        elif tok == "match":
+            in_match = True      # its ``| ... =>`` arms belong to the statement
         elif tok.endswith("|"):  # pattern-matching equations: ``| 0, h => ...``
+            if in_match:
+                continue
             line_end = masked.find("\n", m.end())
             if "=>" in masked[m.end():line_end if line_end >= 0 else cmd.end]:
                 return tree.row(m.end() - 1)

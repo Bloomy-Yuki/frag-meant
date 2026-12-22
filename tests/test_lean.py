@@ -103,6 +103,19 @@ class LeanScannerTest(unittest.TestCase):
         self.assertEqual([(c.kw, [h.name for h in c.heads if h.name]) for c in commands(src)],
                          [("def", ["a"]), ("mutual", ["even", "odd"]), ("structure", ["P"]), ("deriving", [])])
 
+    def test_a_scoped_command_does_not_swallow_the_rest_of_the_file(self):
+        cmds = commands("scoped[Toy.Inst] attribute [instance] Toy.a Toy.b\n  Toy.c\n\nopen Toy\n\n"
+                        "/-- One. -/\nlemma one : True := trivial\n\nscoped[Toy] notation \"x\" => 1\n\n"
+                        "theorem two : True := trivial\n")
+        self.assertEqual([c.kw for c in cmds], ["attribute", "open", "lemma", "notation", "theorem"])
+
+    def test_match_arms_in_a_statement_are_not_the_proof(self):
+        from fraglib import lean
+
+        tree = lean.parse("theorem t (n : Nat) :\n    f n =\n      match n with\n      | 0 => 1\n"
+                          "      | k + 1 => k := by\n  simp\n")
+        self.assertEqual(lean.proof_start(tree, lean.scan_commands(tree)[0]), 5)
+
     def test_statement_ends_where_the_proof_begins(self):
         from fraglib import lean
 
