@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "generator": "frag-meant fragment-skill 0.1.0",
+  "root": "..",
+  "paths": [
+    ""
+  ],
+  "options": {
+    "max_block_lines": 80,
+    "max_md_lines": 300,
+    "small_lines": 6,
+    "annotate": true,
+    "langs": null,
+    "all_langs": false,
+    "exclude": []
+  }
+}
