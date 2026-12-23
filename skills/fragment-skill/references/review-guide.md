@@ -193,6 +193,8 @@ These come up again and again in generated code. Check for them explicitly:
 - **Security basics**: string-built SQL or shell commands, unvalidated paths, secrets in
   code or logs, missing permission checks on new endpoints, `verify=False`, permissive
   CORS.
+- **Leftovers**: functions that nothing calls, or only tests do. `frag.py unused` lists the
+  likely ones.
 - **Tests that test nothing**: no assertions, assertions that can't fail, mocks that
   replace the very thing under test.
 

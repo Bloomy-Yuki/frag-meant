@@ -135,6 +135,36 @@ needs the [GitHub CLI](https://cli.github.com)). A Pages site is normally open t
 private repository it stops unless you add `--allow-private`. For any other web address, use
 `frag.py graph --link-base URL`.
 
+## Finding unused code
+
+AI-written code often leaves functions behind that nothing calls. `frag.py unused` lists them in
+seconds, without an AI and without fragmenting anything first:
+
+```
+$ frag.py unused
+Nothing seems to use (4):
+  shortener/store.py:82  method LinkStore.purge_older_than
+  web/client.ts:36       function getStats  (public)
+  ...
+Only tests seem to use (2):
+  shortener/codes.py:20  function encode_id
+  ...
+Only used by something in this list (3):
+  web/client.ts:9   interface LinkStats  (public; used by getStats)
+  ...
+```
+
+It searches by name: something counts as used when other code, a template or a config file mentions
+it. Comments and documentation don't count, and what a framework calls by itself (`main`,
+`@app.route`, overridden methods ...) is left out. So it misses things, above all when two of them
+share a name, but its list is short. On a proof with 803 files it listed 334 declarations. Lean's own
+data covers 333 of them, and the main theorems need none. That is 64% of what they don't need.
+
+**Look before you delete.** A library's public functions and a proof's final theorems show up too,
+and so does code that is called in a way the text does not show. It checks Python, JavaScript,
+TypeScript, Go, Rust, Java, Kotlin, Scala, C#, C, C++, Swift, Dart, PHP, Ruby, shell scripts, Lua,
+Elixir (private functions) and Lean.
+
 ## Lean 4 proofs
 
 `.lean` files work out of the box, which makes this useful for taking apart large
@@ -223,6 +253,7 @@ python3 $S/frag.py fill notes.json         # write them back
 python3 $S/frag.py validate --strict       # values, links, pages still match the source
 python3 $S/frag.py status --files          # review progress
 python3 $S/frag.py find 3f9a1c2e           # where a hash lives (page + source line)
+python3 $S/frag.py unused                  # functions, classes and methods nothing seems to use
 python3 $S/frag.py graph --open            # build the 3D graph page and show it
 python3 $S/frag.py publish                 # prepare a GitHub Pages site for it (--push: put it online)
 python3 $S/frag.py strip                   # remove all frag: markers from the source

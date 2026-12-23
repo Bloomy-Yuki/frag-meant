@@ -80,6 +80,11 @@ worked example.
 **Lean files:** the fields mean something different for a proof. Read
 [references/lean-guide.md](references/lean-guide.md) as well before you fill in a `.lean` page.
 
+Run `python3 <skill-dir>/scripts/frag.py unused` once before you start. It lists code that nothing
+seems to use, found by name. Check each entry by reading (is it public API, or called in a way the
+text does not show?), and if it holds, say so in the page's `suggestions`: "Nothing uses it:
+delete it, or say what it is for".
+
 `frag.py todo` lists what is still empty. Work through it one source file at a time:
 
 1. Read the source file. The `frag:` comments in it show which hash each snippet has. Follow
@@ -219,6 +224,7 @@ and `check` / `apply` test the LaTeX, names and line numbers before anything is 
 | `frag.py validate [--strict] [--json]` | values, structure, links, and whether the pages still match the source |
 | `frag.py status [--files]` | review progress, average health, risk counts |
 | `frag.py find HASH` | the page and the source line for a hash |
+| `frag.py unused [PATHS] [--all] [--json]` | functions, classes and methods that nothing, or only tests, seem to use (works without a fragment tree) |
 | `frag.py graph [--open] [--link-base URL]` | build the 3D graph page, `frag-graph.html`; `fragment` does it too, unless `--no-graph` was given |
 | `frag.py publish [--push] [--allow-private]` | prepare a GitHub Pages site for the graph page; `--push` puts it online |
 | `frag.py strip [PATHS]` | remove the `frag:` markers from the source; `fragment --annotate` puts them back |

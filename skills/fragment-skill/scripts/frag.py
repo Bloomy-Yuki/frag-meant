@@ -16,6 +16,7 @@ Commands
   validate   check frontmatter values, structure, and that pages match the source
   status     review progress
   find       locate a hash in the fragments and in the source
+  unused     list functions, classes and methods that nothing seems to use
   graph      build the 3D graph page, frag-graph.html (``fragment`` does it too)
   publish    put the graph page online with GitHub Pages
   strip      remove the frag: markers from source files (the pages stay)
@@ -36,6 +37,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+SHOWN = 25      # entries per list, without --all
 VENV = Path(os.environ.get("FRAG_VENV") or Path.home() / ".cache" / "frag-meant" / "venv")
 
 
@@ -431,6 +433,50 @@ def cmd_find(args) -> int:
     return 0
 
 
+def cmd_unused(args) -> int:
+    from fraglib.pipeline import FragError
+    from fraglib.textutil import plural
+    from fraglib.unused import find_unused, project
+
+    try:
+        cfg = project(args.paths, args.out)
+    except FragError as exc:
+        print(f"frag: {exc}", file=sys.stderr)
+        return 2
+    result = find_unused(cfg)
+    if args.json:
+        _print_json({"checked": result.checked, "files": result.files, "not_checked": result.other_langs,
+                     "found": [f.as_dict() for f in result.found]})
+        return 0
+    for why, title in (("nothing", "Nothing seems to use"), ("tests", "Only tests seem to use"),
+                       ("unused", "Only used by something in this list")):
+        found = [f for f in result.found if f.why == why]
+        if not found:
+            continue
+        print(f"{title} ({len(found)}):")
+        shown = found if args.all else found[:SHOWN]
+        places = [f"{_short(cfg.root / f.node.rel)}:{f.node.line}" for f in shown]
+        width = min(max(map(len, places)), 60)
+        for place, f in zip(places, shown):
+            notes = ["public"] if f.node.public else []
+            if f.extends:
+                notes.append("extends " + ", ".join(f.extends[:2]))
+            if f.by:
+                notes.append("used by " + ", ".join(f.by[:3]) + (" ..." if len(f.by) > 3 else ""))
+            print(f"  {place:<{width}}  {f.node.kind} {f.node.name}" + (f"  ({'; '.join(notes)})" if notes else ""))
+        if len(shown) < len(found):
+            print(f"  ... and {len(found) - len(shown)} more (--all shows them)")
+        print()
+    print(f"checked {plural(result.checked, 'declaration')} in {plural(result.files, 'file')}: "
+          f"{len(result.found) or 'nothing'} to look at")
+    if result.other_langs:
+        print(f"not checked: {', '.join(result.other_langs)}")
+    if result.found:
+        print("This is a search by name. Look before you delete: a library's public functions, a proof's final theorems and\n"
+              "code that is called in a way the text does not show are listed too.")
+    return 0
+
+
 def cmd_graph(args) -> int:
     from fraglib.graph import GraphError, build, read_tree
 
@@ -584,6 +630,13 @@ def build_parser() -> argparse.ArgumentParser:
     fi.add_argument("-o", "--out")
     fi.add_argument("--json", action="store_true")
     fi.set_defaults(fn=cmd_find)
+
+    un = sub.add_parser("unused", help="list functions, classes and methods that nothing seems to use")
+    un.add_argument("paths", nargs="*", help="files or folders to check (default: what is tracked, else this folder)")
+    un.add_argument("-o", "--out", help="fragments folder (default: the nearest one; not needed)")
+    un.add_argument("--all", action="store_true", help=f"show everything, not only the first {SHOWN} of each list")
+    un.add_argument("--json", action="store_true")
+    un.set_defaults(fn=cmd_unused)
 
     gr = sub.add_parser("graph", help="build the 3D graph page from the fragment pages")
     gr.add_argument("-o", "--out", help="fragments folder (default: nearest fragments/frag.json)")
