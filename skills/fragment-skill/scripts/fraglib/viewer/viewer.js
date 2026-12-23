@@ -230,36 +230,25 @@ function vertexArray(setup) {
 // A list of node numbers.
 function nodeList(list) {
   const b = buffer(list);
-  return vertexArray(() => {
+  const vao = vertexArray(() => {
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribIPointer(0, 1, gl.UNSIGNED_INT, 0, 0);
   });
+  return { vao, free() { gl.deleteVertexArray(vao); gl.deleteBuffer(b); } };
 }
 
 // ------------------------------------------------------------------ the graph
 
-// One entry per arrangement: 0 by links, 1 by links and folders.
+// One entry per arrangement: 0 by links, 1 by links and folders. Each has all dots and links,
+// and up to two selections of them: `shown` (what the filters let through) and `trace` (what
+// is highlighted on top).
 const views = [null, null];
 let current = 0, morph = null;
 const looks = new Uint8Array(N * 4);                  // color, and size in the last byte
 const looksTexture = texture(looks, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE);
 let spacing = 0.1, radius = 0.01;                     // typical distance between dots, and their size
 let adjacency = null, names = null;
-
-const PALETTE = ["#e8806a", "#5fb0ee", "#8fce72", "#d79be8", "#e9c258", "#5fd0c0", "#f08cb4", "#8f9df5",
-  "#c9d468", "#e39b57", "#74c69a", "#b3a08c"].map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
-const GRAY = [158, 161, 168], OTHER = [120, 123, 130];
-const groupColor = (g) => meta.colors.rest.includes(g) ? OTHER : PALETTE[g % PALETTE.length];
-
-function paint() {
-  const byPath = $("by-path").checked, { runs } = meta.colors;
-  for (let r = 0, i = 0; r < runs.length; r += 2) {
-    const [red, green, blue] = byPath ? groupColor(runs[r + 1]) : GRAY;
-    for (const end = i + runs[r]; i < end; i++) { looks[i * 4] = red; looks[i * 4 + 1] = green; looks[i * 4 + 2] = blue; }
-  }
-  looksTexture.set();
-}
 
 // Pages that many others are linked to are drawn bigger.
 function resize() {
@@ -280,12 +269,24 @@ function addNodes(which, { pos, order, starts, sizes, sphere }) {
     spacing = local[local.length >> 1];
     radius = spacing * (N < 1000 ? 0.05 : 0.032);
   }
-  views[which] = { pos, order, places, nodes: { starts, sizes, sphere, list: nodeList(order) }, links: null };
+  views[which] = { pos, places, nodes: { order, starts, sizes, sphere, list: nodeList(order) }, links: null, shown: null, trace: null };
 }
 
 function addLinks(which, { index, starts, sizes, sphere, levels }) {
   views[which].links = { starts, sizes, sphere, levels, list: nodeList(index) };
 }
+
+// The part of an arrangement that `mask` lets through.
+async function selection(which, mask) {
+  const { nodes, links } = views[which], part = await run("keep", { which, mask });
+  const list = nodeList(part.order), linkList = nodeList(part.index);
+  return {
+    nodes: { order: part.order, starts: part.starts, sizes: part.sizes, sphere: nodes.sphere, list },
+    links: { starts: part.linkStarts, sizes: part.linkSizes, sphere: links.sphere, levels: links.levels, list: linkList },
+    free() { list.free(); linkList.free(); },
+  };
+}
+const baseOf = (view) => view.shown ?? view;
 
 const place = (i, v = views[current]) => [0, 1, 2].map((k) => v.pos[i * 4 + k] / 65535 * 2 - 1);
 
@@ -392,7 +393,7 @@ function visible(s, c) {
 
 const LINKS_AT_REST = 2_500_000, LINKS_MOVING = 400_000;
 const INK = 2.4, FAINTEST = 0.03, STRONGEST = 0.8;
-const levelInk = new Float64Array(16), kept = new Uint8Array(Math.ceil(M / 2048) + 32);
+const kept = new Uint8Array(Math.ceil(M / 2048) + 32);
 const levelLength = (level) => 2 / 2 ** level;
 let lastDrawn = { nodes: 0, links: 0 };
 
@@ -409,124 +410,146 @@ function dotUniforms({ p, at }, dim, min, max) {
 }
 let fog = [0, 1];
 
+// Dots of one selection. `dim` darkens them, `small` is their smallest size in pixels.
+function drawDots({ starts, sizes, sphere, list }, look, dim, small, quality, area) {
+  const view = views[current];
+  dotUniforms(dots, dim, small, 48);
+  bindTextures(view.places, look);
+  gl.bindVertexArray(list.vao);
+  let cover = 1;
+  for (let c = 0; c < starts.length; c++) {
+    if (!sizes[c] || !visible(sphere, c)) continue;
+    const depth = (sphere[c * 4] - eye[0]) * ahead[0] + (sphere[c * 4 + 1] - eye[1]) * ahead[1]
+      + (sphere[c * 4 + 2] - eye[2]) * ahead[2], r = sphere[c * 4 + 3];
+    if (depth < -r) continue;
+    cover += sizes[c] * Math.max(small * ratio, 3 * radius * scale / Math.max(depth, r, near)) ** 2;
+    const px = r * scale / Math.max(depth - r, near);
+    const count = Math.min(sizes[c], Math.ceil(Math.max(24, Math.min(1e6, px * px * 3)) * Math.max(quality, 0.1)),
+      Math.ceil(sizes[c] * Math.max(quality * 2, 0.15)));
+    push(starts[c], count);
+    lastDrawn.nodes += count;
+  }
+  // Where dots would hide each other many times over, let them shine through instead.
+  // Only while they are specks: up close, glassy balls are harder to read.
+  const speck = Math.max(0, Math.min(1, 3 - 3 * radius * scale / ratio / cam.dist));
+  const solid = 1 - speck * (1 - Math.max(0.1, Math.min(1, 1.5 * area / cover)));
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthMask(solid > 0.7);
+  if (solid < 1) {
+    gl.uniform1f(dots.at.uSolid, solid);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  } else gl.disable(gl.BLEND);
+  flush(gl.POINTS);
+}
+
+// While the arrangement changes, chunks are valid for neither: a sample of each is enough.
+function drawMorph({ starts, sizes, list }, look, dim, small, quality) {
+  dotUniforms(morphDots, dim, small, 48);
+  gl.uniform1f(morphDots.at.uMix, morph.t);
+  bindTextures(views[0].places, look, views[1].places);
+  gl.bindVertexArray(list.vao);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+  const share = Math.min(1, Math.max(quality, 0.2));
+  for (let c = 0; c < starts.length; c++) if (sizes[c]) push(starts[c], Math.ceil(sizes[c] * share));
+  flush(gl.POINTS);
+}
+
+// Links of one selection: only those longer than a pixel or so, and only as many as the eye
+// can tell apart.
+function drawLinks({ starts, sizes, sphere, levels, list }, look, dim, quality, atRest, area) {
+  const widest = Math.hypot(canvas.width, canvas.height);
+  let total = 0, ink = 0;
+  for (let c = 0; c < starts.length; c++) {
+    kept[c] = 0;
+    if (!sizes[c] || !visible(sphere, c)) continue;
+    const depth = (sphere[c * 4] - eye[0]) * ahead[0] + (sphere[c * 4 + 1] - eye[1]) * ahead[1]
+      + (sphere[c * 4 + 2] - eye[2]) * ahead[2], r = sphere[c * 4 + 3];
+    if (depth < -r) continue;
+    const length = levelLength(levels[c]);
+    if (length * scale / Math.max(depth - r, near) < 1) continue;
+    kept[c] = 1;
+    total += sizes[c];
+    ink += sizes[c] * Math.min(widest, length * 0.5 * scale / Math.max(depth, near, r * 0.5));
+  }
+  if (!total) return;
+  let share = Math.min(1, (atRest ? LINKS_AT_REST : LINKS_MOVING) * quality / total, quality * 3);
+  let alpha = INK * area / (ink * share);
+  if (alpha < FAINTEST) { share *= alpha / FAINTEST; alpha = FAINTEST; }
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthMask(false);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(lines.p);
+  gl.uniformMatrix4fv(lines.at.uM, false, matrix);
+  gl.uniform1f(lines.at.uScale, scale);
+  gl.uniform1f(lines.at.uAlpha, Math.min(alpha, STRONGEST) * dim);
+  gl.uniform2f(lines.at.uFog, fog[0], fog[1]);
+  bindTextures(views[current].places, look);
+  gl.bindVertexArray(list.vao);
+  for (let c = 0; c < starts.length;) {
+    const level = levels[c];
+    for (; c < starts.length && levels[c] === level; c++) if (kept[c]) {
+      const count = Math.ceil(sizes[c] * share);
+      push(starts[c] * 2, count * 2);
+      lastDrawn.links += count;
+    }
+    if (draws) { gl.uniform1f(lines.at.uLength, levelLength(level)); flush(gl.LINES); }
+  }
+}
+
+// The links of the selected page, or a path.
+function drawRibbons({ links, count, ribbons: strips, spots }, thickness) {
+  gl.disable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(ribbons.p);
+  gl.uniformMatrix4fv(ribbons.at.uM, false, matrix);
+  gl.uniform2f(ribbons.at.uPixel, 2 / canvas.width, 2 / canvas.height);
+  gl.uniform1f(ribbons.at.uWidth, (links > 400 ? 0.5 : thickness) * ratio);
+  gl.uniform1f(ribbons.at.uAlpha, Math.max(0.08, Math.min(0.9, 14 / Math.sqrt(links))));
+  gl.uniform1f(ribbons.at.uNear, near);
+  gl.bindVertexArray(strips);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, links);
+  gl.disable(gl.BLEND);
+  dotUniforms(markedDots, 1.15, links > 2000 ? 3 : 6, 56);
+  gl.bindVertexArray(spots);
+  gl.drawArrays(gl.POINTS, 0, count);
+}
+
 function draw(quality, atRest = false) {
   const view = views[current];
   aim();
   frustum();
   gl.viewport(0, 0, canvas.width, canvas.height);
   gl.clearColor(0.047, 0.051, 0.059, 1);
+  gl.depthMask(true);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   if (!view) return;
   const from = Math.hypot(...eye), reach = Math.min(2, Math.max(cam.dist * 2.5, spacing * 12));
   fog = [Math.max(0, Math.min(from - 1, cam.dist * 0.8)), 1 / reach];
-  const quiet = marked ? 0.35 : 1;
   lastDrawn = { nodes: 0, links: 0 };
-
-  // dots
-  gl.enable(gl.DEPTH_TEST);
-  gl.depthMask(true);
-  gl.disable(gl.BLEND);
-  const small = N > 100_000 ? 1 : 1.6;
   const across = 1.1 * scale / Math.max(1, from), area = Math.min(canvas.width * canvas.height, across * across);
+  const small = N > 100_000 ? 1 : 1.6, traced = view.trace && focus?.show === "dim";
+  const quiet = traced ? 0.22 : marked || routed ? 0.35 : 1;
   if (morph) {
-    dotUniforms(morphDots, quiet, small, 48);
-    gl.uniform1f(morphDots.at.uMix, morph.t);
-    bindTextures(views[0].places, looksTexture, views[1].places);
-    gl.bindVertexArray(views[0].nodes.list);
-    // Chunks are only valid for one arrangement; a sample of each is enough while things move.
-    const { starts, sizes } = views[0].nodes, share = Math.min(1, Math.max(quality, 0.2));
-    for (let c = 0; c < starts.length; c++) push(starts[c], Math.ceil(sizes[c] * share));
-    flush(gl.POINTS);
+    drawMorph(baseOf(views[0]).nodes, looksTexture, quiet, small, quality);
+    if (traced) drawMorph(views[0].trace.nodes, traceTexture, 1, small, quality);
   } else {
-    dotUniforms(dots, quiet, small, 48);
-    bindTextures(view.places, looksTexture);
-    gl.bindVertexArray(view.nodes.list);
-    const { starts, sizes, sphere } = view.nodes;
-    let cover = 0;
-    for (let c = 0; c < starts.length; c++) {
-      if (!visible(sphere, c)) continue;
-      const depth = (sphere[c * 4] - eye[0]) * ahead[0] + (sphere[c * 4 + 1] - eye[1]) * ahead[1]
-        + (sphere[c * 4 + 2] - eye[2]) * ahead[2], r = sphere[c * 4 + 3];
-      if (depth < -r) continue;
-      cover += sizes[c] * Math.max(small * ratio, 3 * radius * scale / Math.max(depth, r, near)) ** 2;
-      const px = r * scale / Math.max(depth - r, near);
-      const count = Math.min(sizes[c], Math.ceil(Math.max(24, Math.min(1e6, px * px * 3)) * Math.max(quality, 0.1)),
-        Math.ceil(sizes[c] * Math.max(quality * 2, 0.15)));
-      push(starts[c], count);
-      lastDrawn.nodes += count;
+    const base = baseOf(view), effort = traced && !atRest ? quality * 0.25 : quality;   // it is only the backdrop then
+    drawDots(base.nodes, looksTexture, quiet, small, effort, area);
+    if (base.links) drawLinks(base.links, looksTexture, quiet, effort, atRest, area);
+    if (traced) {
+      gl.depthMask(true);
+      gl.clear(gl.DEPTH_BUFFER_BIT);                  // nothing may hide what is highlighted
+      const strength = marked ? 0.6 : 1;
+      drawDots(view.trace.nodes, traceTexture, strength, focus.count < 20_000 ? 2.4 : small, quality, area);
+      drawLinks(view.trace.links, traceTexture, strength, quality, atRest, area);
     }
-    // Where dots would hide each other many times over, let them shine through instead.
-    // Only while they are specks: up close, glassy balls are harder to read.
-    const speck = Math.max(0, Math.min(1, 3 - 3 * radius * scale / ratio / cam.dist));
-    const solid = 1 - speck * (1 - Math.max(0.1, Math.min(1, 1.5 * area / cover)));
-    if (solid < 1) {
-      gl.uniform1f(dots.at.uSolid, solid);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(solid > 0.7);
-    }
-    flush(gl.POINTS);
-  }
-
-  // links: only those longer than a pixel or so, and only as many as the eye can tell apart
-  if (view.links && !morph) {
-    const { starts, sizes, sphere, levels } = view.links;
-    const widest = Math.hypot(canvas.width, canvas.height);
-    let total = 0, ink = 0;
-    for (let c = 0; c < starts.length; c++) {
-      kept[c] = 0;
-      if (!visible(sphere, c)) continue;
-      const depth = (sphere[c * 4] - eye[0]) * ahead[0] + (sphere[c * 4 + 1] - eye[1]) * ahead[1]
-        + (sphere[c * 4 + 2] - eye[2]) * ahead[2], r = sphere[c * 4 + 3];
-      if (depth < -r) continue;
-      const length = levelLength(levels[c]);
-      if (length * scale / Math.max(depth - r, near) < 1) continue;
-      kept[c] = 1;
-      total += sizes[c];
-      ink += sizes[c] * Math.min(widest, length * 0.5 * scale / Math.max(depth, near, r * 0.5));
-    }
-    if (total) {
-      let share = Math.min(1, (atRest ? LINKS_AT_REST : LINKS_MOVING) * quality / total, quality * 3);
-      let alpha = INK * area / (ink * share);
-      if (alpha < FAINTEST) { share *= alpha / FAINTEST; alpha = FAINTEST; }
-      alpha = Math.min(alpha, STRONGEST) * (marked ? 0.35 : 1);
-      gl.depthMask(false);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.useProgram(lines.p);
-      gl.uniformMatrix4fv(lines.at.uM, false, matrix);
-      gl.uniform1f(lines.at.uScale, scale);
-      gl.uniform1f(lines.at.uAlpha, alpha);
-      gl.uniform2f(lines.at.uFog, fog[0], fog[1]);
-      gl.bindVertexArray(view.links.list);
-      for (let c = 0; c < starts.length;) {
-        const level = levels[c];
-        for (; c < starts.length && levels[c] === level; c++) if (kept[c]) {
-          const count = Math.ceil(sizes[c] * share);
-          push(starts[c] * 2, count * 2);
-          lastDrawn.links += count;
-        }
-        if (draws) { gl.uniform1f(lines.at.uLength, levelLength(level)); flush(gl.LINES); }
-      }
-    }
-  }
-
-  if (marked && !morph) {
-    gl.disable(gl.DEPTH_TEST);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(ribbons.p);
-    gl.uniformMatrix4fv(ribbons.at.uM, false, matrix);
-    gl.uniform2f(ribbons.at.uPixel, 2 / canvas.width, 2 / canvas.height);
-    gl.uniform1f(ribbons.at.uWidth, (marked.links > 400 ? 0.5 : 0.85) * ratio);
-    gl.uniform1f(ribbons.at.uAlpha, Math.max(0.08, Math.min(0.9, 14 / Math.sqrt(marked.links))));
-    gl.uniform1f(ribbons.at.uNear, near);
-    gl.bindVertexArray(marked.ribbons);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, marked.links);
-    gl.disable(gl.BLEND);
-    dotUniforms(markedDots, 1.15, marked.links > 2000 ? 3 : 6, 56);
-    gl.bindVertexArray(marked.dots);
-    gl.drawArrays(gl.POINTS, 0, marked.count);
+    if (routed) drawRibbons(routed, 1.4);
+    if (marked) drawRibbons(marked, 0.85);
   }
   gl.bindVertexArray(null);
 }
@@ -704,28 +727,37 @@ new ResizeObserver(fit).observe(canvas);
 function pick(px, py, slack = 6) {
   const view = views[current];
   if (!view || morph) return -1;
-  const { starts, sizes, sphere } = view.nodes, { pos, order } = view, m = matrix, d = ray(px, py), s = scale / ratio;
+  const { pos } = view, m = matrix, d = ray(px, py), s = scale / ratio;
   const long = Math.hypot(...d);
   let best = -1, bestScore = Infinity;
-  for (let c = 0; c < starts.length; c++) {
-    const x = sphere[c * 4] - eye[0], y = sphere[c * 4 + 1] - eye[1], z = sphere[c * 4 + 2] - eye[2], r = sphere[c * 4 + 3];
-    const t = (x * d[0] + y * d[1] + z * d[2]) / long;
-    if (t < -r) continue;
-    const reach = r + radius * 4 + slack * long / s * Math.max(0, t + r);
-    if (x * x + y * y + z * z - t * t > reach * reach) continue;
-    for (let k = starts[c], end = k + sizes[c]; k < end; k++) {
-      const i = order[k];
-      const a = pos[i * 4] / 32767.5 - 1, b = pos[i * 4 + 1] / 32767.5 - 1, e = pos[i * 4 + 2] / 32767.5 - 1;
-      const w = m[3] * a + m[7] * b + m[11] * e + m[15];
-      if (w < near) continue;
-      const dx = ((m[0] * a + m[4] * b + m[8] * e + m[12]) / w + 1) * width / 2 - px;
-      const dy = (1 - (m[1] * a + m[5] * b + m[9] * e + m[13]) / w) * height / 2 - py;
-      const far = Math.sqrt(dx * dx + dy * dy), own = Math.min(24, Math.max(1, radius * sizeOf(i) * s / w));
-      if (far > own + slack) continue;
-      // Under the pointer: the front one. Else: the closest on screen.
-      const score = far <= own ? w : 100 + far - own;
-      if (score < bestScore) { bestScore = score; best = i; }
+  const consider = (i, bonus) => {
+    const a = pos[i * 4] / 32767.5 - 1, b = pos[i * 4 + 1] / 32767.5 - 1, e = pos[i * 4 + 2] / 32767.5 - 1;
+    const w = m[3] * a + m[7] * b + m[11] * e + m[15];
+    if (w < near) return;
+    const dx = ((m[0] * a + m[4] * b + m[8] * e + m[12]) / w + 1) * width / 2 - px;
+    const dy = (1 - (m[1] * a + m[5] * b + m[9] * e + m[13]) / w) * height / 2 - py;
+    const far = Math.sqrt(dx * dx + dy * dy), own = Math.min(24, Math.max(bonus ? 3 : 1, radius * sizeOf(i) * s / w));
+    if (far > own + slack) return;
+    // Under the pointer: the front one. Else: the closest on screen.
+    const score = (far <= own ? w : 100 + far - own) - bonus;
+    if (score < bestScore) { bestScore = score; best = i; }
+  };
+  // What is highlighted is drawn on top, so it also comes first here.
+  for (const set of [routed, marked]) if (set) for (const i of set.pages) consider(i, 1000);
+  if (best >= 0) return best;
+  const layers = [baseOf(view).nodes];
+  if (view.trace && focus?.show === "dim") layers.unshift(view.trace.nodes);
+  for (const { order, starts, sizes, sphere } of layers) {
+    for (let c = 0; c < starts.length; c++) {
+      if (!sizes[c]) continue;
+      const x = sphere[c * 4] - eye[0], y = sphere[c * 4 + 1] - eye[1], z = sphere[c * 4 + 2] - eye[2], r = sphere[c * 4 + 3];
+      const t = (x * d[0] + y * d[1] + z * d[2]) / long;
+      if (t < -r) continue;
+      const reach = r + radius * 4 + slack * long / s * Math.max(0, t + r);
+      if (x * x + y * y + z * z - t * t > reach * reach) continue;
+      for (let k = starts[c], end = k + sizes[c]; k < end; k++) consider(order[k], 0);
     }
+    if (best >= 0) break;
   }
   return best;
 }
@@ -778,6 +810,7 @@ async function unpackJson(text) {
 // ------------------------------------------------------------------ labels
 
 const labelBox = $("labels");
+const tracedPart = () => focus?.show === "dim" ? views[current].trace : null;
 let labels = [];
 
 function chooseLabels() {
@@ -785,14 +818,16 @@ function chooseLabels() {
   if (!names || !views[current] || morph) { labelBox.replaceChildren(); return; }
   const chosen = [], seen = new Set();
   const want = (i, main) => { if (!seen.has(i)) { seen.add(i); chosen.push([i, main]); } };
+  if (routed) routed.pages.forEach((i) => want(i, true));
+  if (tracedPart()) want(focus.from, true);
   if (selected >= 0) {
     want(selected, true);
     neighbors(selected).slice(0, 60).forEach((i) => want(i, false));
-  } else {
+  } else if (!routed) {
     // The biggest dots on screen, once they are big enough to be told apart.
-    const { starts, sizes, sphere } = views[current].nodes, { order } = views[current], big = [];
+    const { order, starts, sizes, sphere } = (tracedPart() ?? baseOf(views[current])).nodes, big = [];
     for (let c = 0; c < starts.length; c++) {
-      if (!visible(sphere, c)) continue;
+      if (!sizes[c] || !visible(sphere, c)) continue;
       const depth = dot([sphere[c * 4] - eye[0], sphere[c * 4 + 1] - eye[1], sphere[c * 4 + 2] - eye[2]], ahead) - sphere[c * 4 + 3];
       if (radius * 4 * scale / ratio / Math.max(depth, near) < 5) continue;
       for (let k = starts[c], end = k + sizes[c]; k < end; k++) {
@@ -832,48 +867,52 @@ let selected = -1, marked = null;
 const uses = (i) => adjacency.outAdj.subarray(adjacency.outAt[i], adjacency.outAt[i + 1]);
 const usedBy = (i) => adjacency.inAdj.subarray(adjacency.inAt[i], adjacency.inAt[i + 1]);
 const neighbors = (i) => [...new Set([...uses(i).subarray(0, 200), ...usedBy(i).subarray(0, 200)])];
-const OUT = [234, 165, 58], IN = [95, 176, 238];
+const OUT = [234, 165, 58], IN = [95, 176, 238], WHITE = [255, 255, 255];
 
-function mark(i) {
-  if (marked) {
-    marked.buffers.forEach((b) => gl.deleteBuffer(b));
-    gl.deleteVertexArray(marked.ribbons);
-    gl.deleteVertexArray(marked.dots);
-    marked = null;
-  }
-  if (i < 0) return;
-  const { pos } = views[current], out = uses(i).subarray(0, 20_000), into = usedBy(i).subarray(0, 40_000);
-  const links = out.length + into.length;
+// Links with a real width and their dots, drawn on top of everything. `links` is a list of
+// [from, to, color], `spots` a list of [page, color].
+function ribbonSet(links, spots) {
+  const { pos } = views[current];
   // from (3 × 16 bit), to (3 × 16 bit), color
-  const strip = new Uint16Array(links * 8), stripColor = new Uint8Array(strip.buffer);
-  const spots = new Uint16Array((links + 1) * 6), spotColor = new Uint8Array(spots.buffer);
-  const add = (k, other, color, from, to) => {
+  const strip = new Uint16Array(links.length * 8), stripColor = new Uint8Array(strip.buffer);
+  const spot = new Uint16Array(spots.length * 6), spotColor = new Uint8Array(spot.buffer);
+  links.forEach(([from, to, color], k) => {
     for (let c = 0; c < 3; c++) {
       strip[k * 8 + c] = pos[from * 4 + c]; strip[k * 8 + 3 + c] = pos[to * 4 + c];
       stripColor[k * 16 + 12 + c] = color[c];
     }
-    spot(k, other, color);
-  };
-  const spot = (k, node, color) => {
-    for (let c = 0; c < 3; c++) { spots[k * 6 + c] = pos[node * 4 + c]; spotColor[k * 12 + 8 + c] = color[c]; }
+  });
+  spots.forEach(([node, color], k) => {
+    for (let c = 0; c < 3; c++) { spot[k * 6 + c] = pos[node * 4 + c]; spotColor[k * 12 + 8 + c] = color[c]; }
     spotColor[k * 12 + 11] = looks[node * 4 + 3];
-  };
-  into.forEach((j, k) => add(k, j, IN, j, i));
-  out.forEach((j, k) => add(into.length + k, j, OUT, i, j));
-  spot(links, i, [255, 255, 255]);
-  const strips = buffer(strip), points = buffer(spots);
-  marked = {
-    links, count: links + 1, buffers: [strips, points],
+  });
+  const strips = buffer(strip), points = buffer(spot);
+  const set = {
+    links: links.length, count: spots.length, pages: spots.map(([i]) => i),
     ribbons: vertexArray(() => {
       attribute(0, strips, 3, gl.UNSIGNED_SHORT, 16, 0, 1);
       attribute(2, strips, 3, gl.UNSIGNED_SHORT, 16, 6, 1);
       attribute(1, strips, 4, gl.UNSIGNED_BYTE, 16, 12, 1);
     }),
-    dots: vertexArray(() => {
+    spots: vertexArray(() => {
       attribute(0, points, 3, gl.UNSIGNED_SHORT, 12);
       attribute(1, points, 4, gl.UNSIGNED_BYTE, 12, 8);
     }),
+    free() {
+      gl.deleteVertexArray(set.ribbons); gl.deleteVertexArray(set.spots);
+      gl.deleteBuffer(strips); gl.deleteBuffer(points);
+    },
   };
+  return set;
+}
+
+function mark(i) {
+  marked?.free();
+  marked = null;
+  if (i < 0) return;
+  const out = [...uses(i).subarray(0, 20_000)], into = [...usedBy(i).subarray(0, 40_000)];
+  marked = ribbonSet([...into.map((j) => [j, i, IN]), ...out.map((j) => [i, j, OUT])],
+    [...into.map((j) => [j, IN]), ...out.map((j) => [j, OUT]), [i, WHITE]]);
 }
 
 function viewOf(i) {                                  // how far away to look at a page from
@@ -883,7 +922,7 @@ function viewOf(i) {                                  // how far away to look at
 }
 
 function select(i, { go = true, remember = true } = {}) {
-  if (!adjacency || !names || i === selected) return;
+  if (!adjacency || !names || (i === selected && (i >= 0 || side.hidden))) return;
   selected = i;
   mark(i);
   labels = []; labelBox.replaceChildren();
@@ -909,17 +948,18 @@ function fromHash() {
 function pageButton(i) {
   const b = el("button", { type: "button" }, el("span", { className: "name", textContent: labelOf(i) }),
     el("span", { className: "where", textContent: fileOf(i) }));
-  b.onclick = () => select(i);
+  b.onclick = () => choose(i);
   return el("li", {}, b);
 }
 
-function pageList(title, color, ids, empty) {
+function pageList(title, color, ids, empty, all) {
   const box = el("section"), list = el("ul"), PAGE = 100;
   const bar = el("i");
   bar.style.background = color;
   box.append(el("h3", {}, bar, title, el("small", { textContent: number(ids.length) })));
   if (!ids.length) { box.append(el("p", { className: "none", textContent: empty })); return box; }
   const more = el("button", { type: "button", className: "more" });
+  if (all) box.append(all);
   let count = 0;
   const grow = () => {
     list.append(...Array.from(ids.subarray(count, count + PAGE), pageButton));
@@ -933,18 +973,31 @@ function pageList(title, color, ids, empty) {
   return box;
 }
 
-async function showSide(i) {
-  const path = pathOf(i), file = fileOf(i);
-  const close = el("button", { type: "button", className: "close", textContent: "×", title: "Close (Esc)" });
+function button(text, action, className = "") {
+  const b = el("button", { type: "button", textContent: text, className });
+  b.onclick = action;
+  return b;
+}
+
+function fillSide(...content) {
+  const close = button("×", () => { select(-1); canvas.focus(); }, "close");
+  close.title = "Close (Esc)";
   close.setAttribute("aria-label", "Close");
-  close.onclick = () => { select(-1); canvas.focus(); };
-  const info = el("div");
-  const wholeFiles = el("div");
-  side.replaceChildren(close, el("h2", { textContent: labelOf(i) }), el("p", { className: "meta", textContent: file }), info,
-    pageList("Depends on", "var(--out)", uses(i), "Nothing else in this project."), wholeFiles,
-    pageList("Used by", "var(--in)", usedBy(i), "Nothing found in this project."));
+  side.replaceChildren(close, ...content);
   side.scrollTop = 0;
   side.hidden = false;
+}
+
+async function showSide(i) {
+  const path = pathOf(i), file = fileOf(i);
+  const info = el("div");
+  const wholeFiles = el("div");
+  fillSide(el("h2", { textContent: labelOf(i) }), el("p", { className: "meta", textContent: file }), info,
+    button("Find a path to another page", () => startPath(i)),
+    pageList("Depends on", "var(--out)", uses(i), "Nothing else in this project.",
+      button("Highlight everything it rests on", () => startTrace(i, "out"))), wholeFiles,
+    pageList("Used by", "var(--in)", usedBy(i), "Nothing found in this project.",
+      button("Highlight everything that rests on it", () => startTrace(i, "in"))));
   const open = el("a", { className: "open", href: urlOf(path), target: "_blank", rel: "noopener",
     textContent: `Open ${path.slice(file.length + 1)}` });
   info.append(open);
@@ -1015,7 +1068,7 @@ function release(e) {
   if (e.type === "pointerup" && travelled < 4 && e.button === 0) {
     aim();
     const hit = pick(e.clientX, e.clientY, e.pointerType === "touch" ? 16 : 6);
-    if (hit >= 0) select(hit, { go: false }); else select(-1);
+    if (hit >= 0) choose(hit, { go: false }); else if (pathFrom < 0) select(-1);
   }
   if (calm.matches || e.timeStamp - lastMove > 60 || e.shiftKey || e.button !== 0) glide.fill(0);
   wake();
@@ -1050,8 +1103,11 @@ function hoverSoon() {
 }
 
 addEventListener("keydown", (e) => {
-  const typing = e.target.matches("input[type=search]"), key = e.key.toLowerCase();
-  if (key === "escape" && !typing) { select(-1); return; }
+  const typing = e.target.matches("input[type=search], select"), key = e.key.toLowerCase();
+  if (key === "escape" && !typing) {
+    if (pathFrom >= 0) stopFocus(); else if (!side.hidden) select(-1); else stopFocus();
+    return;
+  }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   if (key === "/") { e.preventDefault(); $("query").focus(); return; }
   if (key === "0") { home(); return; }
@@ -1076,23 +1132,17 @@ $("help-open").onclick = (e) => {
   e.currentTarget.setAttribute("aria-expanded", String(!$("help").hidden));
 };
 
-$("by-path").onchange = (e) => { paint(); $("legend").hidden = !e.target.checked; wake(); };
-$("legend").append(...meta.colors.names.map((name, g) => {
-  const dotColor = el("i");
-  dotColor.style.background = `rgb(${groupColor(g)})`;
-  return el("li", {}, dotColor, name, el("small", { textContent: number(meta.colors.sizes[g]) }));
-}));
-
 let foldersReady = null;
 $("by-folder").onchange = async (e) => {
   const box = e.target;
   if (!foldersReady) {
     say("Arranging by folder…");
     foldersReady = (async () => {
-      const result = await run("nodes", { text: await part("folders"), n: N });
+      const result = await run("nodes", { text: await part("folders"), n: N, which: 1 });
       const linked = await run("relink", { pos: result.pos });
       addNodes(1, result);
       addLinks(1, linked);
+      await refresh();
     })();
   }
   try { await foldersReady; } catch (err) { say(err.message); box.checked = false; box.disabled = true; return; }
@@ -1111,8 +1161,11 @@ function rearrange(to) {
 function finishMorph() {
   current = morph.to;
   morph = null;
-  if (selected >= 0) { mark(selected); fly(place(selected), viewOf(selected)); }
+  if (focus?.steps) routed = remakeRoute();
+  if (selected >= 0) { mark(selected); fly(place(selected), viewOf(selected)); } else if (focus) showFocus();
 }
+
+// {{EXPLORE}}
 
 // ------------------------------------------------------------------ search
 
@@ -1167,7 +1220,7 @@ function take(i) {
   hits.hidden = true;
   query.setAttribute("aria-expanded", "false");
   query.blur();
-  if (i === selected) fly(place(i), viewOf(i)); else select(i);
+  if (i === selected && pathFrom < 0) fly(place(i), viewOf(i)); else choose(i);
 }
 
 let searchTimer = 0;
@@ -1199,14 +1252,15 @@ query.onkeydown = (e) => {
 
 const say = (text) => { statusLine.textContent = text; };
 
-window.fragGraph = { get quality() { return quality; }, get drawn() { return lastDrawn; }, get selected() { return selected; }, cam };
+window.fragGraph = { get quality() { return quality; }, get drawn() { return lastDrawn; }, get selected() { return selected; }, get focus() { return focus; }, get shown() { return shownCount; }, cam };
 
 try {
   paint();
+  showLegend();
   say(`Loading ${plural(N, "page")}…`);
   const linkText = part("edges"), nameText = part("names");
   linkText.catch(() => {}); nameText.catch(() => {});
-  addNodes(0, await run("nodes", { text: await part("links"), n: N }));
+  addNodes(0, await run("nodes", { text: await part("links"), n: N, which: 0 }));
   wake();
   say(`Loading ${plural(M, "link")}…`);
   const linked = await run("links", { text: await linkText, n: N, m: M, pos: views[0].pos });
@@ -1214,11 +1268,12 @@ try {
   resize();
   paint();
   addLinks(0, linked);
-  $("by-path").disabled = $("by-folder").disabled = false;
+  $("color-by").disabled = $("by-folder").disabled = false;
   wake();
   say("Loading names…");
   names = await run("names", { text: await nameText, n: N });
   query.disabled = false;
+  $("filters").hidden = false;
   labelsDue = true;
   wake();
   say("");

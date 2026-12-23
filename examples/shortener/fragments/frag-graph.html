@@ -41,7 +41,30 @@ a:hover { text-decoration-color: currentColor; }
 #panel p { margin: 2px 0 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 #panel label { display: flex; gap: 8px; align-items: center; padding: 4px 0; cursor: pointer; }
 #panel label:has(:disabled) { color: var(--muted); cursor: default; }
-input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: #b9bcc3; }
+input[type=checkbox] { flex: none; width: 15px; height: 15px; margin: 0; accent-color: #b9bcc3; }
+select { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+  height: 30px; padding: 0 6px; min-width: 0; }
+.pick select { flex: 1; }
+summary { cursor: pointer; }
+#options > summary { display: none; }
+#panel #shown { margin: 0 0 8px; color: var(--text); }
+#active { display: flex; flex-wrap: wrap; gap: 5px; }
+#active:not(:empty) { margin-bottom: 8px; }
+#active button { min-height: 26px; padding: 1px 8px; font-size: 13px; text-align: left; overflow-wrap: anywhere; }
+#active button span { margin-left: 6px; color: var(--muted); }
+#active .clear { border-color: transparent; background: none; text-decoration: underline; text-underline-offset: 3px; }
+#filters { margin-top: 10px; }
+#filters h2 { margin: 0 0 2px; font-size: 14px; }
+#filters summary { padding: 4px 0; }
+#filters ul { margin: 0 0 4px; padding: 0 0 0 15px; list-style: none; }
+#filters li { position: relative; font-size: 13px; }
+#filters label { padding: 3px 0; }
+#filters label span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#filters small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#filters .twist { position: absolute; left: -19px; top: 1px; width: 18px; min-height: 24px; padding: 0; border: 0; background: none; }
+#filters .twist::before { content: "▸"; font-size: 15px; color: var(--text); }
+#filters .twist[aria-expanded=true]::before { content: "▾"; }
+#filters .more { margin: 2px 0 6px 15px; min-height: 26px; font-size: 13px; }
 #find { position: relative; margin-bottom: 8px; }
 #query { width: 100%; height: 32px; padding: 0 9px; font: inherit; color: inherit; background: var(--panel);
   border: 1px solid var(--line); border-radius: 4px; }
@@ -54,10 +77,17 @@ input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: #b9bc
 .name { display: block; font: 13px/1.4 var(--mono); overflow-wrap: anywhere; }
 .where { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 #legend { margin: 4px 0 6px; padding: 0; list-style: none; }
-#legend li { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: baseline; padding: 1px 0;
-  font-size: 12px; overflow-wrap: anywhere; }
-#legend i { width: 10px; height: 10px; border-radius: 50%; }
+#legend li { display: grid; grid-template-columns: 18px 1fr auto; gap: 7px; align-items: center; min-height: 24px; font-size: 13px; }
+#legend .none { display: block; color: var(--muted); }
+#legend input { appearance: none; width: 18px; height: 18px; padding: 2px; border: 0; background: none; cursor: pointer; }
+#legend input::-webkit-color-swatch-wrapper { padding: 0; }
+#legend input::-webkit-color-swatch { border: 0; border-radius: 50%; }
+#legend input::-moz-color-swatch { border: 0; border-radius: 50%; }
+#legend button { min-height: 24px; padding: 0 4px; margin: 0 -4px; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
+#legend button:hover { background: #23262b; }
+#legend button[aria-pressed=true] { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 #legend small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#colors-reset { min-height: 26px; margin-bottom: 6px; font-size: 13px; }
 .row { display: flex; gap: 8px; margin-top: 8px; }
 button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
   min-height: 30px; padding: 0 11px; cursor: pointer; }
@@ -77,18 +107,28 @@ button:hover { background: #23262b; }
 #side dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 18px; }
 #side dt { color: var(--muted); }
 #side dd { margin: 0; overflow-wrap: anywhere; }
+.steps .how { padding: 1px 0 1px 12px; margin-left: 4px; border-left: 2px solid #55585f; color: var(--muted); font-size: 12px; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px 6px; }
 .tags span { padding: 0 7px; border: 1px solid #3a3e45; border-radius: 3px; font-size: 13px; }
 #side h3 { display: flex; align-items: center; gap: 8px; margin: 18px 0 4px; font-size: 14px; }
 #side h3 i { width: 14px; height: 3px; }
 #side h3 small { font-size: 13px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
-#side ul { margin: 0; padding: 0; list-style: none; }
+#side section > button:not(.more) { margin: 2px 0 6px; }
+#side ul, #side ol { margin: 0; padding: 0; list-style: none; }
 #side li button { display: block; width: calc(100% + 16px); margin: 0 -8px; padding: 5px 8px; text-align: left;
   background: none; border: 0; }
 #side li button:hover { background: #23262b; }
 #side li a { display: block; padding: 5px 0; overflow-wrap: anywhere; }
 #side .none { margin: 0; color: var(--muted); }
 #side .more { margin-top: 6px; }
+
+#focus { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2; display: flex; gap: 8px; align-items: center;
+  width: max-content; max-width: min(720px, calc(100vw - 32px)); padding: 9px 12px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 6px; }
+#focus p { margin: 0 6px 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#focus small { display: block; color: var(--muted); font-size: 12px; }
+#focus :is(button, select) { flex: none; }
+body:has(#side:not([hidden])) #focus { left: calc((100vw - var(--side)) / 2); max-width: min(720px, calc(100vw - var(--side) - 32px)); }
 
 #status { position: fixed; left: 16px; bottom: 12px; margin: 0; color: var(--muted); font-size: 13px; z-index: 1;
   pointer-events: none; font-variant-numeric: tabular-nums; }
@@ -98,6 +138,10 @@ button:hover { background: #23262b; }
 @media (max-width: 760px) {
   #panel { width: 100%; padding: 10px 12px; border-radius: 0; max-height: 55%; }
   #panel p { margin-bottom: 8px; }
+  #options > summary { display: list-item; padding: 4px 0; }
+  #focus, body:has(#side:not([hidden])) #focus { left: 50%; width: calc(100vw - 24px); max-width: none; flex-wrap: wrap; }
+  #focus p { flex: 1 1 100%; }
+  body:has(#side:not([hidden])) #focus { bottom: calc(48% + 8px); }
   body:has(#side:not([hidden])) #panel > :not(h1, #find) { display: none !important; }
   #side { top: auto; width: 100%; height: 48%; border-left: 0; border-top: 1px solid var(--line); }
 }
@@ -116,34 +160,43 @@ button:hover { background: #23262b; }
            role="combobox" aria-expanded="false" aria-controls="hits" disabled>
     <ul id="hits" role="listbox" aria-label="Matching pages" hidden></ul>
   </div>
-  <label><input type="checkbox" id="by-folder" disabled> Group by folder</label>
-  <label><input type="checkbox" id="by-path" disabled> Color by path</label>
-  <ul id="legend" hidden></ul>
-  <div class="row">
-    <button id="reset" type="button">Show all</button>
-    <button id="help-open" type="button" aria-expanded="false" aria-controls="help">Controls</button>
-  </div>
-  <dl id="help" hidden>
-    <dt>Drag</dt><dd>turn</dd>
-    <dt>Right-drag or Shift-drag</dt><dd>move sideways</dd>
-    <dt>Scroll or pinch</dt><dd>zoom to the pointer</dd>
-    <dt>W A S D, Q E</dt><dd>fly</dd>
-    <dt>Click a dot</dt><dd>show its links</dd>
-    <dt>/</dt><dd>search</dd>
-    <dt>0</dt><dd>show all</dd>
-    <dt>Esc</dt><dd>close the sidebar</dd>
-  </dl>
+  <div id="active"></div>
+  <p id="shown" role="status" hidden></p>
+  <details id="options">
+    <summary>Options</summary>
+    <label class="pick">Color by <select id="color-by" disabled></select></label>
+    <ul id="legend"></ul>
+    <button id="colors-reset" type="button" hidden>Use the standard colors</button>
+    <label><input type="checkbox" id="by-folder" disabled> Group by folder</label>
+    <section id="filters" aria-labelledby="filter-title" hidden><h2 id="filter-title">Show only</h2></section>
+    <div class="row">
+      <button id="reset" type="button">Whole graph</button>
+      <button id="help-open" type="button" aria-expanded="false" aria-controls="help">Controls</button>
+    </div>
+    <dl id="help" hidden>
+      <dt>Drag</dt><dd>turn</dd>
+      <dt>Right-drag or Shift-drag</dt><dd>move sideways</dd>
+      <dt>Scroll or pinch</dt><dd>zoom to the pointer</dd>
+      <dt>W A S D, Q E</dt><dd>fly</dd>
+      <dt>Click a dot</dt><dd>show its links</dd>
+      <dt>/</dt><dd>search</dd>
+      <dt>0</dt><dd>show the whole graph</dd>
+      <dt>Esc</dt><dd>close the sidebar, then stop highlighting</dd>
+    </dl>
+  </details>
 </header>
 
 <aside id="side" aria-label="Selected page" hidden></aside>
+<div id="focus" role="status" hidden></div>
 <p id="status" role="status">Loading the graph…</p>
 <noscript><p class="fail">The graph needs JavaScript. The same pages can be read from <a href="README.md">README.md</a>.</p></noscript>
 
-<script type="application/json" id="meta">{"format":1,"project":"shortener","nodes":24,"links":30,"linkBase":"","perPart":2048,"dir":"","colors":{"names":["shortener/","tests/","tools/linkstats/","web/"],"sizes":[12,2,5,5],"rest":[],"runs":[12,0,2,1,5,2,5,3]},"parts":{"links":"3496480c4a34421f","folders":"3496480c4a34421f","edges":"9642f0d7d180bb72","names":"97dcf9ce402a8fc4","d0":"c0c7155b9245e9b6"}}</script>
+<script type="application/json" id="meta">{"format":1,"project":"shortener","nodes":24,"links":30,"linkBase":"","perPart":2048,"dir":"","colors":{"names":["shortener/","tests/","tools/linkstats/","web/"],"sizes":[12,2,5,5],"rest":[],"runs":[12,0,2,1,5,2,5,3]},"facets":[{"key":"review","name":"Review","values":["reviewed","not reviewed"],"counts":[0,24]},{"key":"risk","name":"Risk","values":["high","medium","low","not set"],"counts":[4,6,14,0]},{"key":"health","name":"Code health","values":["1","2","3","4","5","6","7","8","9","10","not set"],"counts":[1,2,3,3,2,1,4,3,5,0,0]},{"key":"category","name":"Category","values":["database","network","config","error-handling","parsing","security","algorithm","api","cli","data-model","entrypoint","test","util","business-logic","concurrency","io","state","types","validation"],"counts":[4,4,3,3,3,3,2,2,2,2,2,2,2,1,1,1,1,1,1],"many":40},{"key":"kind","name":"Kind","values":["function","imports","functions","module-code","class","type"],"counts":[10,5,3,3,2,1]},{"key":"language","name":"Language","values":["python","go","typescript"],"counts":[14,5,5]},{"key":"tested_by","name":"Tests","values":["yes","none","not set"],"counts":[4,20,0]},{"key":"security_notes","name":"Security notes","values":["yes","none","not set"],"counts":[5,19,0]},{"key":"exceptions","name":"Exceptions","values":["yes","none","not set"],"counts":[19,5,0]},{"key":"side_effects","name":"Side effects","values":["yes","none","not set"],"counts":[10,14,0]},{"key":"suggestions","name":"Suggestions","values":["yes","none","not set"],"counts":[20,4,0]}],"parts":{"links":"3496480c4a34421f","folders":"3496480c4a34421f","edges":"9642f0d7d180bb72","names":"97dcf9ce402a8fc4","facets":"4fc41dca04725648","d0":"c0c7155b9245e9b6"}}</script>
 <script type="text/plain" id="part-links">H4sIAAAAAAAC/wGQAG//bbcXlTCinaTZiYaDwXYxjSGTZIcYn5qWh3YSgQReNzD8SA8z4DyUbeV07X6wd+lRzaEzmU+ZVZ4+k6SErJlvoOxuzG+Te2yElZPGoPshx0pQSSNYrk7ZamRdWmjYdS+3KcqYfVVyZ4K6UX5dxE/gaBFqkV54eb1wwmL+WpyxYIQJhxSF24wo2QfZMdwS3JWyqKZbZJAAAAA=</script>
 <script type="text/plain" id="part-folders">H4sIAAAAAAAC/wGQAG//iodHrUW0b7R+iKaJvnnXlViKXpOVovelcn2NgnhPR0vgVao9VEQsJvwcEiz6KAUUAFsocE50vmAblF+Y0ZNcjTiHeIC3cYd/ArsqvTeY849cgcuO734+Zg5XiVQFY4llsXo4jM59+4Aqkfp//5BdlIl75F9WV5JoR5SjhVxDCTJYOZw+rzgfkliW1YsFgDiGV+rRqpAAAAA=</script>
 <script type="text/plain" id="part-edges">H4sIAAAAAAAC/xXKMQ6AQBDDwDi+hQIQ//8tRznSpPeSY1UCyKSn8bI+2y8kQYc/7NZpPlXoAt42AAAA</script>
 <script type="text/plain" id="part-names">H4sIAAAAAAAC/3WTwU7jMBCGe/ZT+AhS3G4LvXArK6RWWlYrIsTRCs3QWnXsrD0pgqdn7LguzWYPcTLj8T//+FP83joEA24mpTIKpZy2H8znbNWqy8TW1uAvUx6tg5BC8OhnYZW5DK3VfqaVOXisaLeplJnuLHuH19lWKzA4RT+Zsxu2pGdB63LyYy6kPILzyhoy1NSMMqppqaGP0UKUp+7rytQaXEzfCNeZ0fKmOkD0lOrAhECqOsa3ooYUC5ITc9GEicLWUhjrmkqrT5Cd0+Pitu40iG/yv2jcEk8aw/p4Qc52pkan2thxce44rH6y70m1rZwHkoZkGm37O5mMt9qfHrpZCAd/O2qZVLYOKgwyh+Gst2nvReH+CdB9JPFI+jkOP3ns1TUcQfPQ445/Q8U2vXVOyrw3wj1g17IhL0akrq7/X5+BUVGGRd8lsdD8rTNbpI7+jmdyBVdeHolUHUCxC2znTmxkgPLn+uFxVfBwJyyjyyf+aXnJr+jjbFhqMDvcp3Q25LMeAWUZJTkLGOkVENJrxF+w1Lsrwy9U8NWfjbxflQ8skR27lzPmgu8A40k24EvnTmyvrr8AjS7eRAoEAAA=</script>
+<script type="text/plain" id="part-facets">H4sIAAAAAAAC/21OSQ4DMQizgRBm6fr/x5aEaqRUNYGDYxvI/xAiO6cA8sUgwujRXBkdXSJUtJuLU3T+59NK0LLgqa1zl3a6ve0GbGj344jNPPaHvKjs1FNpYK4C1TKnAdCxe0WdNoMTF7MguVEkfmiUoVxX4uxSXPZFuuo/vT4o4DABAAA=</script>
 <script type="text/plain" id="part-d0">H4sIAAAAAAAC/4VW23LaMBD9FY1fa3ewwUCmT22S6WUybQr0KcODsNdYE1lyJRmav++uZDImEBgGZHzZoz17zq6fnqJGl52EpNAlRHGUJRP8/aZlaZmrge3AWKEVU12zAfMxip+iQqtKbKN1fBNHUu+jeISfp/UaL4mm1cZZHycd43JrgDsIoaTebsEwrkqmW1DhZMkd33ALDDHC0x7DOnwMnz9cRrQ8jhooRdcMAQvJLcGls2Q6xXWhO4J7/LVcxezr/cqj3d0/3K/umYG/HViHuDrsR6hnZp024CF5KzCAhaIzwr3gIRijTVJjBLyT8s3iqBbbeohfdapwyA/ePhsl8xzXpePGheS+rVaPzILZ9WmbDrMWjnXKCclunZEfbj02KGdeWi2UwwAK3F6bZwScnUv5iOMRLndQCdVzzGVb8w04D1dCxTvpmAS1dTXTFbM1Psqo1PZaKQeZpZMkJXK/ggLjy8mZQQDdDAL6eB3mNSRxHU/PpTCInY2SbE5C0QpZchQ6SI2qRJWfZqE6cqsxZN0EWt7ZLLEyRglPPS0+zz5I7BkpaiieLdvXoqjZn8WDZQ1/YRsIeWB6pQfbcSlQeWGHLUcH+PpPruSSj5KcclnAHrfqaUIMDF+hxqjuwjLLd1CGzUht8Z7WqwVrI4LyD3BxtOks1dUmaBxRnNffUAwE/T38Z8vfD7gDD4NiYjXIFo3sAQaWOq36cTNI0ySbvlEYuQaP+Eb24fHcAznJIN+mfIVIMBTIYwvPTxM4GHiM7pl59yBXNmYIWOJSaPSK7dUsgUgNGxAK2e2zrISE49SOfIwix2MDqiBBppdJzAYkUmo9c2jZkjSJ/cMj0UFI6IISp0l6g8vKN50gw6BCZKY35ScPQiqhiAd9Ku1q1MAQaXyh146DPe/AFkZs+joVumkIjL79rai14plvD96X4qwE3EsLvTHz11Ggla88kFApOvx7bdWDYl/pI9k8GZNIV51R74XEwqLxOVvo/ZEdvPveDz3pTb8A54NTQMWM3qPZsWv4/41Ghmvh7ElDGV8MfZPMRj4072div1NitjVC9Urx4XfCoiLLINLT1k6cx5HQZ9N5O4jTSehikpu+pri2KC1gVCP7ar/Pj9+9vLC+rg6ioetB+qG/zy/291nowUtAz1FvD4MyjKwBoVQLzO3H8tdPj3IYVGdGZX6pVXrNpkELhxcE7ikLjbECh0YImPQi4NsjymUwpo9m5IXapUmenaAE4oygE1uOnWRfg0I07ljFhbTXkhtfmwN5klMv+9KJw2tUmJPe5wTTgm4lneVmMDhPkln/B9ZPJUifCQAA</script>
 <script type="text/plain" id="worker-code">
 // The heavy, one-time work: unpacking the data and sorting it into chunks that can be
@@ -280,12 +333,28 @@ function linkChunks(pos, src, dst) {
 }
 
 let links = null;                                     // kept for the second arrangement
+const drawn = [{}, {}];                               // per arrangement, to pick parts from later
+
+// The items of a chunked list that pass, in the same chunks.
+function sift({ list, starts, sizes }, unit, passes) {
+  const kept = new Uint32Array(list.length), from = new Uint32Array(starts.length), count = new Uint32Array(starts.length);
+  let end = 0;
+  for (let c = 0; c < starts.length; c++) {
+    from[c] = end / unit;
+    for (let i = starts[c] * unit, stop = i + sizes[c] * unit; i < stop; i += unit)
+      if (passes(list, i)) for (let k = 0; k < unit; k++) kept[end++] = list[i + k];
+    count[c] = end / unit - from[c];
+  }
+  return { list: kept.slice(0, end), starts: from, sizes: count };
+}
+const copy = (list, { starts, sizes }) => ({ list: list.slice(), starts: starts.slice(), sizes: sizes.slice() });
 
 const tasks = {
   text: ({ text }) => unpack(text),
 
-  async nodes({ text, n }) {
+  async nodes({ text, n, which }) {
     const pos = positions(await unpack(text), n), out = nodeChunks(pos, n);
+    drawn[which].nodes = copy(out.order, out);
     return { pos, ...out };
   },
 
@@ -313,10 +382,26 @@ const tasks = {
     const inAdj = new Uint32Array(m), fill = inAt.slice();
     for (e = 0; e < m; e++) inAdj[fill[dst[e]]++] = src[e];
     links = { src, dst };
-    return { outAt, outAdj: dst.slice(), inAt, inAdj, ...linkChunks(pos, src, dst) };
+    const out = linkChunks(pos, src, dst);
+    drawn[0].links = copy(out.index, out);
+    return { outAt, outAdj: dst.slice(), inAt, inAdj, ...out };
   },
 
-  async relink({ pos }) { return linkChunks(pos, links.src, links.dst); },
+  async relink({ pos }) {
+    const out = linkChunks(pos, links.src, links.dst);
+    drawn[1].links = copy(out.index, out);
+    return out;
+  },
+
+  // The nodes in `mask` and the links between them.
+  async keep({ which, mask }) {
+    const nodes = sift(drawn[which].nodes, 1, (list, i) => mask[list[i]]);
+    const between = sift(drawn[which].links, 2, (list, i) => mask[list[i]] && mask[list[i + 1]]);
+    return { order: nodes.list, starts: nodes.starts, sizes: nodes.sizes,
+      index: between.list, linkStarts: between.starts, linkSizes: between.sizes };
+  },
+
+  async facets({ text }) { return { raw: await unpack(text) }; },
 
   // Names stay UTF-8 bytes plus offsets: a million small strings would cost far more memory.
   async names({ text, n }) {
@@ -572,36 +657,25 @@ function vertexArray(setup) {
 // A list of node numbers.
 function nodeList(list) {
   const b = buffer(list);
-  return vertexArray(() => {
+  const vao = vertexArray(() => {
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribIPointer(0, 1, gl.UNSIGNED_INT, 0, 0);
   });
+  return { vao, free() { gl.deleteVertexArray(vao); gl.deleteBuffer(b); } };
 }
 
 // ------------------------------------------------------------------ the graph
 
-// One entry per arrangement: 0 by links, 1 by links and folders.
+// One entry per arrangement: 0 by links, 1 by links and folders. Each has all dots and links,
+// and up to two selections of them: `shown` (what the filters let through) and `trace` (what
+// is highlighted on top).
 const views = [null, null];
 let current = 0, morph = null;
 const looks = new Uint8Array(N * 4);                  // color, and size in the last byte
 const looksTexture = texture(looks, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE);
 let spacing = 0.1, radius = 0.01;                     // typical distance between dots, and their size
 let adjacency = null, names = null;
-
-const PALETTE = ["#e8806a", "#5fb0ee", "#8fce72", "#d79be8", "#e9c258", "#5fd0c0", "#f08cb4", "#8f9df5",
-  "#c9d468", "#e39b57", "#74c69a", "#b3a08c"].map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
-const GRAY = [158, 161, 168], OTHER = [120, 123, 130];
-const groupColor = (g) => meta.colors.rest.includes(g) ? OTHER : PALETTE[g % PALETTE.length];
-
-function paint() {
-  const byPath = $("by-path").checked, { runs } = meta.colors;
-  for (let r = 0, i = 0; r < runs.length; r += 2) {
-    const [red, green, blue] = byPath ? groupColor(runs[r + 1]) : GRAY;
-    for (const end = i + runs[r]; i < end; i++) { looks[i * 4] = red; looks[i * 4 + 1] = green; looks[i * 4 + 2] = blue; }
-  }
-  looksTexture.set();
-}
 
 // Pages that many others are linked to are drawn bigger.
 function resize() {
@@ -622,12 +696,24 @@ function addNodes(which, { pos, order, starts, sizes, sphere }) {
     spacing = local[local.length >> 1];
     radius = spacing * (N < 1000 ? 0.05 : 0.032);
   }
-  views[which] = { pos, order, places, nodes: { starts, sizes, sphere, list: nodeList(order) }, links: null };
+  views[which] = { pos, places, nodes: { order, starts, sizes, sphere, list: nodeList(order) }, links: null, shown: null, trace: null };
 }
 
 function addLinks(which, { index, starts, sizes, sphere, levels }) {
   views[which].links = { starts, sizes, sphere, levels, list: nodeList(index) };
 }
+
+// The part of an arrangement that `mask` lets through.
+async function selection(which, mask) {
+  const { nodes, links } = views[which], part = await run("keep", { which, mask });
+  const list = nodeList(part.order), linkList = nodeList(part.index);
+  return {
+    nodes: { order: part.order, starts: part.starts, sizes: part.sizes, sphere: nodes.sphere, list },
+    links: { starts: part.linkStarts, sizes: part.linkSizes, sphere: links.sphere, levels: links.levels, list: linkList },
+    free() { list.free(); linkList.free(); },
+  };
+}
+const baseOf = (view) => view.shown ?? view;
 
 const place = (i, v = views[current]) => [0, 1, 2].map((k) => v.pos[i * 4 + k] / 65535 * 2 - 1);
 
@@ -734,7 +820,7 @@ function visible(s, c) {
 
 const LINKS_AT_REST = 2_500_000, LINKS_MOVING = 400_000;
 const INK = 2.4, FAINTEST = 0.03, STRONGEST = 0.8;
-const levelInk = new Float64Array(16), kept = new Uint8Array(Math.ceil(M / 2048) + 32);
+const kept = new Uint8Array(Math.ceil(M / 2048) + 32);
 const levelLength = (level) => 2 / 2 ** level;
 let lastDrawn = { nodes: 0, links: 0 };
 
@@ -751,124 +837,146 @@ function dotUniforms({ p, at }, dim, min, max) {
 }
 let fog = [0, 1];
 
+// Dots of one selection. `dim` darkens them, `small` is their smallest size in pixels.
+function drawDots({ starts, sizes, sphere, list }, look, dim, small, quality, area) {
+  const view = views[current];
+  dotUniforms(dots, dim, small, 48);
+  bindTextures(view.places, look);
+  gl.bindVertexArray(list.vao);
+  let cover = 1;
+  for (let c = 0; c < starts.length; c++) {
+    if (!sizes[c] || !visible(sphere, c)) continue;
+    const depth = (sphere[c * 4] - eye[0]) * ahead[0] + (sphere[c * 4 + 1] - eye[1]) * ahead[1]
+      + (sphere[c * 4 + 2] - eye[2]) * ahead[2], r = sphere[c * 4 + 3];
+    if (depth < -r) continue;
+    cover += sizes[c] * Math.max(small * ratio, 3 * radius * scale / Math.max(depth, r, near)) ** 2;
+    const px = r * scale / Math.max(depth - r, near);
+    const count = Math.min(sizes[c], Math.ceil(Math.max(24, Math.min(1e6, px * px * 3)) * Math.max(quality, 0.1)),
+      Math.ceil(sizes[c] * Math.max(quality * 2, 0.15)));
+    push(starts[c], count);
+    lastDrawn.nodes += count;
+  }
+  // Where dots would hide each other many times over, let them shine through instead.
+  // Only while they are specks: up close, glassy balls are harder to read.
+  const speck = Math.max(0, Math.min(1, 3 - 3 * radius * scale / ratio / cam.dist));
+  const solid = 1 - speck * (1 - Math.max(0.1, Math.min(1, 1.5 * area / cover)));
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthMask(solid > 0.7);
+  if (solid < 1) {
+    gl.uniform1f(dots.at.uSolid, solid);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  } else gl.disable(gl.BLEND);
+  flush(gl.POINTS);
+}
+
+// While the arrangement changes, chunks are valid for neither: a sample of each is enough.
+function drawMorph({ starts, sizes, list }, look, dim, small, quality) {
+  dotUniforms(morphDots, dim, small, 48);
+  gl.uniform1f(morphDots.at.uMix, morph.t);
+  bindTextures(views[0].places, look, views[1].places);
+  gl.bindVertexArray(list.vao);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+  const share = Math.min(1, Math.max(quality, 0.2));
+  for (let c = 0; c < starts.length; c++) if (sizes[c]) push(starts[c], Math.ceil(sizes[c] * share));
+  flush(gl.POINTS);
+}
+
+// Links of one selection: only those longer than a pixel or so, and only as many as the eye
+// can tell apart.
+function drawLinks({ starts, sizes, sphere, levels, list }, look, dim, quality, atRest, area) {
+  const widest = Math.hypot(canvas.width, canvas.height);
+  let total = 0, ink = 0;
+  for (let c = 0; c < starts.length; c++) {
+    kept[c] = 0;
+    if (!sizes[c] || !visible(sphere, c)) continue;
+    const depth = (sphere[c * 4] - eye[0]) * ahead[0] + (sphere[c * 4 + 1] - eye[1]) * ahead[1]
+      + (sphere[c * 4 + 2] - eye[2]) * ahead[2], r = sphere[c * 4 + 3];
+    if (depth < -r) continue;
+    const length = levelLength(levels[c]);
+    if (length * scale / Math.max(depth - r, near) < 1) continue;
+    kept[c] = 1;
+    total += sizes[c];
+    ink += sizes[c] * Math.min(widest, length * 0.5 * scale / Math.max(depth, near, r * 0.5));
+  }
+  if (!total) return;
+  let share = Math.min(1, (atRest ? LINKS_AT_REST : LINKS_MOVING) * quality / total, quality * 3);
+  let alpha = INK * area / (ink * share);
+  if (alpha < FAINTEST) { share *= alpha / FAINTEST; alpha = FAINTEST; }
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthMask(false);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(lines.p);
+  gl.uniformMatrix4fv(lines.at.uM, false, matrix);
+  gl.uniform1f(lines.at.uScale, scale);
+  gl.uniform1f(lines.at.uAlpha, Math.min(alpha, STRONGEST) * dim);
+  gl.uniform2f(lines.at.uFog, fog[0], fog[1]);
+  bindTextures(views[current].places, look);
+  gl.bindVertexArray(list.vao);
+  for (let c = 0; c < starts.length;) {
+    const level = levels[c];
+    for (; c < starts.length && levels[c] === level; c++) if (kept[c]) {
+      const count = Math.ceil(sizes[c] * share);
+      push(starts[c] * 2, count * 2);
+      lastDrawn.links += count;
+    }
+    if (draws) { gl.uniform1f(lines.at.uLength, levelLength(level)); flush(gl.LINES); }
+  }
+}
+
+// The links of the selected page, or a path.
+function drawRibbons({ links, count, ribbons: strips, spots }, thickness) {
+  gl.disable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(ribbons.p);
+  gl.uniformMatrix4fv(ribbons.at.uM, false, matrix);
+  gl.uniform2f(ribbons.at.uPixel, 2 / canvas.width, 2 / canvas.height);
+  gl.uniform1f(ribbons.at.uWidth, (links > 400 ? 0.5 : thickness) * ratio);
+  gl.uniform1f(ribbons.at.uAlpha, Math.max(0.08, Math.min(0.9, 14 / Math.sqrt(links))));
+  gl.uniform1f(ribbons.at.uNear, near);
+  gl.bindVertexArray(strips);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, links);
+  gl.disable(gl.BLEND);
+  dotUniforms(markedDots, 1.15, links > 2000 ? 3 : 6, 56);
+  gl.bindVertexArray(spots);
+  gl.drawArrays(gl.POINTS, 0, count);
+}
+
 function draw(quality, atRest = false) {
   const view = views[current];
   aim();
   frustum();
   gl.viewport(0, 0, canvas.width, canvas.height);
   gl.clearColor(0.047, 0.051, 0.059, 1);
+  gl.depthMask(true);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   if (!view) return;
   const from = Math.hypot(...eye), reach = Math.min(2, Math.max(cam.dist * 2.5, spacing * 12));
   fog = [Math.max(0, Math.min(from - 1, cam.dist * 0.8)), 1 / reach];
-  const quiet = marked ? 0.35 : 1;
   lastDrawn = { nodes: 0, links: 0 };
-
-  // dots
-  gl.enable(gl.DEPTH_TEST);
-  gl.depthMask(true);
-  gl.disable(gl.BLEND);
-  const small = N > 100_000 ? 1 : 1.6;
   const across = 1.1 * scale / Math.max(1, from), area = Math.min(canvas.width * canvas.height, across * across);
+  const small = N > 100_000 ? 1 : 1.6, traced = view.trace && focus?.show === "dim";
+  const quiet = traced ? 0.22 : marked || routed ? 0.35 : 1;
   if (morph) {
-    dotUniforms(morphDots, quiet, small, 48);
-    gl.uniform1f(morphDots.at.uMix, morph.t);
-    bindTextures(views[0].places, looksTexture, views[1].places);
-    gl.bindVertexArray(views[0].nodes.list);
-    // Chunks are only valid for one arrangement; a sample of each is enough while things move.
-    const { starts, sizes } = views[0].nodes, share = Math.min(1, Math.max(quality, 0.2));
-    for (let c = 0; c < starts.length; c++) push(starts[c], Math.ceil(sizes[c] * share));
-    flush(gl.POINTS);
+    drawMorph(baseOf(views[0]).nodes, looksTexture, quiet, small, quality);
+    if (traced) drawMorph(views[0].trace.nodes, traceTexture, 1, small, quality);
   } else {
-    dotUniforms(dots, quiet, small, 48);
-    bindTextures(view.places, looksTexture);
-    gl.bindVertexArray(view.nodes.list);
-    const { starts, sizes, sphere } = view.nodes;
-    let cover = 0;
-    for (let c = 0; c < starts.length; c++) {
-      if (!visible(sphere, c)) continue;
-      const depth = (sphere[c * 4] - eye[0]) * ahead[0] + (sphere[c * 4 + 1] - eye[1]) * ahead[1]
-        + (sphere[c * 4 + 2] - eye[2]) * ahead[2], r = sphere[c * 4 + 3];
-      if (depth < -r) continue;
-      cover += sizes[c] * Math.max(small * ratio, 3 * radius * scale / Math.max(depth, r, near)) ** 2;
-      const px = r * scale / Math.max(depth - r, near);
-      const count = Math.min(sizes[c], Math.ceil(Math.max(24, Math.min(1e6, px * px * 3)) * Math.max(quality, 0.1)),
-        Math.ceil(sizes[c] * Math.max(quality * 2, 0.15)));
-      push(starts[c], count);
-      lastDrawn.nodes += count;
+    const base = baseOf(view), effort = traced && !atRest ? quality * 0.25 : quality;   // it is only the backdrop then
+    drawDots(base.nodes, looksTexture, quiet, small, effort, area);
+    if (base.links) drawLinks(base.links, looksTexture, quiet, effort, atRest, area);
+    if (traced) {
+      gl.depthMask(true);
+      gl.clear(gl.DEPTH_BUFFER_BIT);                  // nothing may hide what is highlighted
+      const strength = marked ? 0.6 : 1;
+      drawDots(view.trace.nodes, traceTexture, strength, focus.count < 20_000 ? 2.4 : small, quality, area);
+      drawLinks(view.trace.links, traceTexture, strength, quality, atRest, area);
     }
-    // Where dots would hide each other many times over, let them shine through instead.
-    // Only while they are specks: up close, glassy balls are harder to read.
-    const speck = Math.max(0, Math.min(1, 3 - 3 * radius * scale / ratio / cam.dist));
-    const solid = 1 - speck * (1 - Math.max(0.1, Math.min(1, 1.5 * area / cover)));
-    if (solid < 1) {
-      gl.uniform1f(dots.at.uSolid, solid);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(solid > 0.7);
-    }
-    flush(gl.POINTS);
-  }
-
-  // links: only those longer than a pixel or so, and only as many as the eye can tell apart
-  if (view.links && !morph) {
-    const { starts, sizes, sphere, levels } = view.links;
-    const widest = Math.hypot(canvas.width, canvas.height);
-    let total = 0, ink = 0;
-    for (let c = 0; c < starts.length; c++) {
-      kept[c] = 0;
-      if (!visible(sphere, c)) continue;
-      const depth = (sphere[c * 4] - eye[0]) * ahead[0] + (sphere[c * 4 + 1] - eye[1]) * ahead[1]
-        + (sphere[c * 4 + 2] - eye[2]) * ahead[2], r = sphere[c * 4 + 3];
-      if (depth < -r) continue;
-      const length = levelLength(levels[c]);
-      if (length * scale / Math.max(depth - r, near) < 1) continue;
-      kept[c] = 1;
-      total += sizes[c];
-      ink += sizes[c] * Math.min(widest, length * 0.5 * scale / Math.max(depth, near, r * 0.5));
-    }
-    if (total) {
-      let share = Math.min(1, (atRest ? LINKS_AT_REST : LINKS_MOVING) * quality / total, quality * 3);
-      let alpha = INK * area / (ink * share);
-      if (alpha < FAINTEST) { share *= alpha / FAINTEST; alpha = FAINTEST; }
-      alpha = Math.min(alpha, STRONGEST) * (marked ? 0.35 : 1);
-      gl.depthMask(false);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.useProgram(lines.p);
-      gl.uniformMatrix4fv(lines.at.uM, false, matrix);
-      gl.uniform1f(lines.at.uScale, scale);
-      gl.uniform1f(lines.at.uAlpha, alpha);
-      gl.uniform2f(lines.at.uFog, fog[0], fog[1]);
-      gl.bindVertexArray(view.links.list);
-      for (let c = 0; c < starts.length;) {
-        const level = levels[c];
-        for (; c < starts.length && levels[c] === level; c++) if (kept[c]) {
-          const count = Math.ceil(sizes[c] * share);
-          push(starts[c] * 2, count * 2);
-          lastDrawn.links += count;
-        }
-        if (draws) { gl.uniform1f(lines.at.uLength, levelLength(level)); flush(gl.LINES); }
-      }
-    }
-  }
-
-  if (marked && !morph) {
-    gl.disable(gl.DEPTH_TEST);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(ribbons.p);
-    gl.uniformMatrix4fv(ribbons.at.uM, false, matrix);
-    gl.uniform2f(ribbons.at.uPixel, 2 / canvas.width, 2 / canvas.height);
-    gl.uniform1f(ribbons.at.uWidth, (marked.links > 400 ? 0.5 : 0.85) * ratio);
-    gl.uniform1f(ribbons.at.uAlpha, Math.max(0.08, Math.min(0.9, 14 / Math.sqrt(marked.links))));
-    gl.uniform1f(ribbons.at.uNear, near);
-    gl.bindVertexArray(marked.ribbons);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, marked.links);
-    gl.disable(gl.BLEND);
-    dotUniforms(markedDots, 1.15, marked.links > 2000 ? 3 : 6, 56);
-    gl.bindVertexArray(marked.dots);
-    gl.drawArrays(gl.POINTS, 0, marked.count);
+    if (routed) drawRibbons(routed, 1.4);
+    if (marked) drawRibbons(marked, 0.85);
   }
   gl.bindVertexArray(null);
 }
@@ -1046,28 +1154,37 @@ new ResizeObserver(fit).observe(canvas);
 function pick(px, py, slack = 6) {
   const view = views[current];
   if (!view || morph) return -1;
-  const { starts, sizes, sphere } = view.nodes, { pos, order } = view, m = matrix, d = ray(px, py), s = scale / ratio;
+  const { pos } = view, m = matrix, d = ray(px, py), s = scale / ratio;
   const long = Math.hypot(...d);
   let best = -1, bestScore = Infinity;
-  for (let c = 0; c < starts.length; c++) {
-    const x = sphere[c * 4] - eye[0], y = sphere[c * 4 + 1] - eye[1], z = sphere[c * 4 + 2] - eye[2], r = sphere[c * 4 + 3];
-    const t = (x * d[0] + y * d[1] + z * d[2]) / long;
-    if (t < -r) continue;
-    const reach = r + radius * 4 + slack * long / s * Math.max(0, t + r);
-    if (x * x + y * y + z * z - t * t > reach * reach) continue;
-    for (let k = starts[c], end = k + sizes[c]; k < end; k++) {
-      const i = order[k];
-      const a = pos[i * 4] / 32767.5 - 1, b = pos[i * 4 + 1] / 32767.5 - 1, e = pos[i * 4 + 2] / 32767.5 - 1;
-      const w = m[3] * a + m[7] * b + m[11] * e + m[15];
-      if (w < near) continue;
-      const dx = ((m[0] * a + m[4] * b + m[8] * e + m[12]) / w + 1) * width / 2 - px;
-      const dy = (1 - (m[1] * a + m[5] * b + m[9] * e + m[13]) / w) * height / 2 - py;
-      const far = Math.sqrt(dx * dx + dy * dy), own = Math.min(24, Math.max(1, radius * sizeOf(i) * s / w));
-      if (far > own + slack) continue;
-      // Under the pointer: the front one. Else: the closest on screen.
-      const score = far <= own ? w : 100 + far - own;
-      if (score < bestScore) { bestScore = score; best = i; }
+  const consider = (i, bonus) => {
+    const a = pos[i * 4] / 32767.5 - 1, b = pos[i * 4 + 1] / 32767.5 - 1, e = pos[i * 4 + 2] / 32767.5 - 1;
+    const w = m[3] * a + m[7] * b + m[11] * e + m[15];
+    if (w < near) return;
+    const dx = ((m[0] * a + m[4] * b + m[8] * e + m[12]) / w + 1) * width / 2 - px;
+    const dy = (1 - (m[1] * a + m[5] * b + m[9] * e + m[13]) / w) * height / 2 - py;
+    const far = Math.sqrt(dx * dx + dy * dy), own = Math.min(24, Math.max(bonus ? 3 : 1, radius * sizeOf(i) * s / w));
+    if (far > own + slack) return;
+    // Under the pointer: the front one. Else: the closest on screen.
+    const score = (far <= own ? w : 100 + far - own) - bonus;
+    if (score < bestScore) { bestScore = score; best = i; }
+  };
+  // What is highlighted is drawn on top, so it also comes first here.
+  for (const set of [routed, marked]) if (set) for (const i of set.pages) consider(i, 1000);
+  if (best >= 0) return best;
+  const layers = [baseOf(view).nodes];
+  if (view.trace && focus?.show === "dim") layers.unshift(view.trace.nodes);
+  for (const { order, starts, sizes, sphere } of layers) {
+    for (let c = 0; c < starts.length; c++) {
+      if (!sizes[c]) continue;
+      const x = sphere[c * 4] - eye[0], y = sphere[c * 4 + 1] - eye[1], z = sphere[c * 4 + 2] - eye[2], r = sphere[c * 4 + 3];
+      const t = (x * d[0] + y * d[1] + z * d[2]) / long;
+      if (t < -r) continue;
+      const reach = r + radius * 4 + slack * long / s * Math.max(0, t + r);
+      if (x * x + y * y + z * z - t * t > reach * reach) continue;
+      for (let k = starts[c], end = k + sizes[c]; k < end; k++) consider(order[k], 0);
     }
+    if (best >= 0) break;
   }
   return best;
 }
@@ -1120,6 +1237,7 @@ async function unpackJson(text) {
 // ------------------------------------------------------------------ labels
 
 const labelBox = $("labels");
+const tracedPart = () => focus?.show === "dim" ? views[current].trace : null;
 let labels = [];
 
 function chooseLabels() {
@@ -1127,14 +1245,16 @@ function chooseLabels() {
   if (!names || !views[current] || morph) { labelBox.replaceChildren(); return; }
   const chosen = [], seen = new Set();
   const want = (i, main) => { if (!seen.has(i)) { seen.add(i); chosen.push([i, main]); } };
+  if (routed) routed.pages.forEach((i) => want(i, true));
+  if (tracedPart()) want(focus.from, true);
   if (selected >= 0) {
     want(selected, true);
     neighbors(selected).slice(0, 60).forEach((i) => want(i, false));
-  } else {
+  } else if (!routed) {
     // The biggest dots on screen, once they are big enough to be told apart.
-    const { starts, sizes, sphere } = views[current].nodes, { order } = views[current], big = [];
+    const { order, starts, sizes, sphere } = (tracedPart() ?? baseOf(views[current])).nodes, big = [];
     for (let c = 0; c < starts.length; c++) {
-      if (!visible(sphere, c)) continue;
+      if (!sizes[c] || !visible(sphere, c)) continue;
       const depth = dot([sphere[c * 4] - eye[0], sphere[c * 4 + 1] - eye[1], sphere[c * 4 + 2] - eye[2]], ahead) - sphere[c * 4 + 3];
       if (radius * 4 * scale / ratio / Math.max(depth, near) < 5) continue;
       for (let k = starts[c], end = k + sizes[c]; k < end; k++) {
@@ -1174,48 +1294,52 @@ let selected = -1, marked = null;
 const uses = (i) => adjacency.outAdj.subarray(adjacency.outAt[i], adjacency.outAt[i + 1]);
 const usedBy = (i) => adjacency.inAdj.subarray(adjacency.inAt[i], adjacency.inAt[i + 1]);
 const neighbors = (i) => [...new Set([...uses(i).subarray(0, 200), ...usedBy(i).subarray(0, 200)])];
-const OUT = [234, 165, 58], IN = [95, 176, 238];
+const OUT = [234, 165, 58], IN = [95, 176, 238], WHITE = [255, 255, 255];
 
-function mark(i) {
-  if (marked) {
-    marked.buffers.forEach((b) => gl.deleteBuffer(b));
-    gl.deleteVertexArray(marked.ribbons);
-    gl.deleteVertexArray(marked.dots);
-    marked = null;
-  }
-  if (i < 0) return;
-  const { pos } = views[current], out = uses(i).subarray(0, 20_000), into = usedBy(i).subarray(0, 40_000);
-  const links = out.length + into.length;
+// Links with a real width and their dots, drawn on top of everything. `links` is a list of
+// [from, to, color], `spots` a list of [page, color].
+function ribbonSet(links, spots) {
+  const { pos } = views[current];
   // from (3 × 16 bit), to (3 × 16 bit), color
-  const strip = new Uint16Array(links * 8), stripColor = new Uint8Array(strip.buffer);
-  const spots = new Uint16Array((links + 1) * 6), spotColor = new Uint8Array(spots.buffer);
-  const add = (k, other, color, from, to) => {
+  const strip = new Uint16Array(links.length * 8), stripColor = new Uint8Array(strip.buffer);
+  const spot = new Uint16Array(spots.length * 6), spotColor = new Uint8Array(spot.buffer);
+  links.forEach(([from, to, color], k) => {
     for (let c = 0; c < 3; c++) {
       strip[k * 8 + c] = pos[from * 4 + c]; strip[k * 8 + 3 + c] = pos[to * 4 + c];
       stripColor[k * 16 + 12 + c] = color[c];
     }
-    spot(k, other, color);
-  };
-  const spot = (k, node, color) => {
-    for (let c = 0; c < 3; c++) { spots[k * 6 + c] = pos[node * 4 + c]; spotColor[k * 12 + 8 + c] = color[c]; }
+  });
+  spots.forEach(([node, color], k) => {
+    for (let c = 0; c < 3; c++) { spot[k * 6 + c] = pos[node * 4 + c]; spotColor[k * 12 + 8 + c] = color[c]; }
     spotColor[k * 12 + 11] = looks[node * 4 + 3];
-  };
-  into.forEach((j, k) => add(k, j, IN, j, i));
-  out.forEach((j, k) => add(into.length + k, j, OUT, i, j));
-  spot(links, i, [255, 255, 255]);
-  const strips = buffer(strip), points = buffer(spots);
-  marked = {
-    links, count: links + 1, buffers: [strips, points],
+  });
+  const strips = buffer(strip), points = buffer(spot);
+  const set = {
+    links: links.length, count: spots.length, pages: spots.map(([i]) => i),
     ribbons: vertexArray(() => {
       attribute(0, strips, 3, gl.UNSIGNED_SHORT, 16, 0, 1);
       attribute(2, strips, 3, gl.UNSIGNED_SHORT, 16, 6, 1);
       attribute(1, strips, 4, gl.UNSIGNED_BYTE, 16, 12, 1);
     }),
-    dots: vertexArray(() => {
+    spots: vertexArray(() => {
       attribute(0, points, 3, gl.UNSIGNED_SHORT, 12);
       attribute(1, points, 4, gl.UNSIGNED_BYTE, 12, 8);
     }),
+    free() {
+      gl.deleteVertexArray(set.ribbons); gl.deleteVertexArray(set.spots);
+      gl.deleteBuffer(strips); gl.deleteBuffer(points);
+    },
   };
+  return set;
+}
+
+function mark(i) {
+  marked?.free();
+  marked = null;
+  if (i < 0) return;
+  const out = [...uses(i).subarray(0, 20_000)], into = [...usedBy(i).subarray(0, 40_000)];
+  marked = ribbonSet([...into.map((j) => [j, i, IN]), ...out.map((j) => [i, j, OUT])],
+    [...into.map((j) => [j, IN]), ...out.map((j) => [j, OUT]), [i, WHITE]]);
 }
 
 function viewOf(i) {                                  // how far away to look at a page from
@@ -1225,7 +1349,7 @@ function viewOf(i) {                                  // how far away to look at
 }
 
 function select(i, { go = true, remember = true } = {}) {
-  if (!adjacency || !names || i === selected) return;
+  if (!adjacency || !names || (i === selected && (i >= 0 || side.hidden))) return;
   selected = i;
   mark(i);
   labels = []; labelBox.replaceChildren();
@@ -1251,17 +1375,18 @@ function fromHash() {
 function pageButton(i) {
   const b = el("button", { type: "button" }, el("span", { className: "name", textContent: labelOf(i) }),
     el("span", { className: "where", textContent: fileOf(i) }));
-  b.onclick = () => select(i);
+  b.onclick = () => choose(i);
   return el("li", {}, b);
 }
 
-function pageList(title, color, ids, empty) {
+function pageList(title, color, ids, empty, all) {
   const box = el("section"), list = el("ul"), PAGE = 100;
   const bar = el("i");
   bar.style.background = color;
   box.append(el("h3", {}, bar, title, el("small", { textContent: number(ids.length) })));
   if (!ids.length) { box.append(el("p", { className: "none", textContent: empty })); return box; }
   const more = el("button", { type: "button", className: "more" });
+  if (all) box.append(all);
   let count = 0;
   const grow = () => {
     list.append(...Array.from(ids.subarray(count, count + PAGE), pageButton));
@@ -1275,18 +1400,31 @@ function pageList(title, color, ids, empty) {
   return box;
 }
 
-async function showSide(i) {
-  const path = pathOf(i), file = fileOf(i);
-  const close = el("button", { type: "button", className: "close", textContent: "×", title: "Close (Esc)" });
+function button(text, action, className = "") {
+  const b = el("button", { type: "button", textContent: text, className });
+  b.onclick = action;
+  return b;
+}
+
+function fillSide(...content) {
+  const close = button("×", () => { select(-1); canvas.focus(); }, "close");
+  close.title = "Close (Esc)";
   close.setAttribute("aria-label", "Close");
-  close.onclick = () => { select(-1); canvas.focus(); };
-  const info = el("div");
-  const wholeFiles = el("div");
-  side.replaceChildren(close, el("h2", { textContent: labelOf(i) }), el("p", { className: "meta", textContent: file }), info,
-    pageList("Depends on", "var(--out)", uses(i), "Nothing else in this project."), wholeFiles,
-    pageList("Used by", "var(--in)", usedBy(i), "Nothing found in this project."));
+  side.replaceChildren(close, ...content);
   side.scrollTop = 0;
   side.hidden = false;
+}
+
+async function showSide(i) {
+  const path = pathOf(i), file = fileOf(i);
+  const info = el("div");
+  const wholeFiles = el("div");
+  fillSide(el("h2", { textContent: labelOf(i) }), el("p", { className: "meta", textContent: file }), info,
+    button("Find a path to another page", () => startPath(i)),
+    pageList("Depends on", "var(--out)", uses(i), "Nothing else in this project.",
+      button("Highlight everything it rests on", () => startTrace(i, "out"))), wholeFiles,
+    pageList("Used by", "var(--in)", usedBy(i), "Nothing found in this project.",
+      button("Highlight everything that rests on it", () => startTrace(i, "in"))));
   const open = el("a", { className: "open", href: urlOf(path), target: "_blank", rel: "noopener",
     textContent: `Open ${path.slice(file.length + 1)}` });
   info.append(open);
@@ -1357,7 +1495,7 @@ function release(e) {
   if (e.type === "pointerup" && travelled < 4 && e.button === 0) {
     aim();
     const hit = pick(e.clientX, e.clientY, e.pointerType === "touch" ? 16 : 6);
-    if (hit >= 0) select(hit, { go: false }); else select(-1);
+    if (hit >= 0) choose(hit, { go: false }); else if (pathFrom < 0) select(-1);
   }
   if (calm.matches || e.timeStamp - lastMove > 60 || e.shiftKey || e.button !== 0) glide.fill(0);
   wake();
@@ -1392,8 +1530,11 @@ function hoverSoon() {
 }
 
 addEventListener("keydown", (e) => {
-  const typing = e.target.matches("input[type=search]"), key = e.key.toLowerCase();
-  if (key === "escape" && !typing) { select(-1); return; }
+  const typing = e.target.matches("input[type=search], select"), key = e.key.toLowerCase();
+  if (key === "escape" && !typing) {
+    if (pathFrom >= 0) stopFocus(); else if (!side.hidden) select(-1); else stopFocus();
+    return;
+  }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   if (key === "/") { e.preventDefault(); $("query").focus(); return; }
   if (key === "0") { home(); return; }
@@ -1418,23 +1559,17 @@ $("help-open").onclick = (e) => {
   e.currentTarget.setAttribute("aria-expanded", String(!$("help").hidden));
 };
 
-$("by-path").onchange = (e) => { paint(); $("legend").hidden = !e.target.checked; wake(); };
-$("legend").append(...meta.colors.names.map((name, g) => {
-  const dotColor = el("i");
-  dotColor.style.background = `rgb(${groupColor(g)})`;
-  return el("li", {}, dotColor, name, el("small", { textContent: number(meta.colors.sizes[g]) }));
-}));
-
 let foldersReady = null;
 $("by-folder").onchange = async (e) => {
   const box = e.target;
   if (!foldersReady) {
     say("Arranging by folder…");
     foldersReady = (async () => {
-      const result = await run("nodes", { text: await part("folders"), n: N });
+      const result = await run("nodes", { text: await part("folders"), n: N, which: 1 });
       const linked = await run("relink", { pos: result.pos });
       addNodes(1, result);
       addLinks(1, linked);
+      await refresh();
     })();
   }
   try { await foldersReady; } catch (err) { say(err.message); box.checked = false; box.disabled = true; return; }
@@ -1453,8 +1588,440 @@ function rearrange(to) {
 function finishMorph() {
   current = morph.to;
   morph = null;
-  if (selected >= 0) { mark(selected); fly(place(selected), viewOf(selected)); }
+  if (focus?.steps) routed = remakeRoute();
+  if (selected >= 0) { mark(selected); fly(place(selected), viewOf(selected)); } else if (focus) showFocus();
 }
+
+// ------------------------------------------------------------------ fields of the pages
+
+// Per field: one byte per page (its value), or for categories a list per page.
+const facetOf = new Map(meta.facets.map((f) => [f.key, f]));
+let facetsReady = null;
+
+function loadFacets() {
+  return facetsReady ??= (async () => {
+    const { raw } = await run("facets", { text: await part("facets") });
+    let at = 0;
+    for (const f of meta.facets) {
+      if (f.many) {
+        f.first = new Uint32Array(N + 1);
+        for (let i = 0; i < N; i++) f.first[i + 1] = f.first[i] + raw[at + i];
+        at += N;
+      }
+      const size = f.many ?? N;
+      f.of = raw.subarray(at, at + size);
+      at += size;
+    }
+  })().catch((e) => { facetsReady = null; say(e.message); throw e; });
+}
+
+// ------------------------------------------------------------------ colors
+
+const PALETTE = ["#e8806a", "#5fb0ee", "#8fce72", "#d79be8", "#e9c258", "#5fd0c0", "#f08cb4", "#8f9df5",
+  "#c9d468", "#e39b57", "#74c69a", "#b3a08c"];
+const GRAY = "#9ea1a8", REST = "#787b82", UNSET = "#54575e";
+const GOOD = "#7cc98a", FAIR = "#e9c258", BAD = "#ec6f62";
+const MEANING = {
+  reviewed: GOOD, "not reviewed": REST, "up to date": GOOD, stale: BAD, "not written": UNSET,
+  high: BAD, medium: FAIR, low: GOOD, yes: PALETTE[1], none: REST, "not set": UNSET,
+};
+
+// Colors people picked themselves. The browser may not let a page from disk store anything.
+let custom = {};
+try { custom = JSON.parse(localStorage.getItem("frag-graph-colors")) ?? {}; } catch { /* keep the defaults */ }
+const saveCustom = () => { try { localStorage.setItem("frag-graph-colors", JSON.stringify(custom)); } catch { /* until reload */ } };
+
+const mix = (a, b, t) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t)
+  + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("")}`;
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+function scheme(key) {
+  if (key === "none") return { names: ["all pages"], sizes: [N], standard: () => GRAY };
+  if (key === "folder") {
+    const { names, sizes, rest } = meta.colors;
+    return { names, sizes, standard: (k) => rest.includes(k) ? REST : PALETTE[k % PALETTE.length] };
+  }
+  const { values, counts } = facetOf.get(key);
+  return { names: values, sizes: counts, standard: (k) => {
+    if (key === "health" && k < 10) return k < 5 ? mix(BAD, FAIR, k / 4.5) : mix(FAIR, GOOD, (k - 4.5) / 4.5);
+    if (values[k] === "not set") return UNSET;
+    if (["category", "kind", "language", "reviewer"].includes(key)) return PALETTE[k] ?? REST;
+    return MEANING[values[k]] ?? PALETTE[k % PALETTE.length];
+  } };
+}
+let colorBy = "none";
+const colorKey = (name) => `${colorBy}/${name}`;
+function colorsNow() {
+  const { names, standard } = scheme(colorBy);
+  return names.map((name, k) => /^#[0-9a-f]{6}$/i.test(custom[colorKey(name)]) ? custom[colorKey(name)] : standard(k));
+}
+
+function paint() {
+  const colors = colorsNow().map(rgb);
+  const set = (i, [red, green, blue]) => { looks[i * 4] = red; looks[i * 4 + 1] = green; looks[i * 4 + 2] = blue; };
+  if (colorBy === "none") for (let i = 0; i < N; i++) set(i, colors[0]);
+  else if (colorBy === "folder") {
+    const { runs } = meta.colors;
+    for (let r = 0, i = 0; r < runs.length; r += 2) for (const end = i + runs[r]; i < end; i++) set(i, colors[runs[r + 1]]);
+  } else {
+    const { of, first } = facetOf.get(colorBy);       // a page with several categories gets the most common one
+    for (let i = 0; i < N; i++) set(i, colors[of[first ? first[i] : i]]);
+  }
+  looksTexture.set();
+}
+
+const LEGEND_ROWS = 13;
+let paintSoon = 0;
+function showLegend() {
+  const { names, sizes } = scheme(colorBy), colors = colorsNow();
+  const used = names.map((_, k) => k).filter((k) => sizes[k]);
+  const rows = used.slice(0, LEGEND_ROWS).map((k) => {
+    const swatch = el("input", { type: "color", value: colors[k], title: "Change this color" });
+    swatch.setAttribute("aria-label", `Color of ${names[k]}`);
+    swatch.oninput = () => {
+      custom[colorKey(names[k])] = swatch.value;
+      saveCustom();
+      cancelAnimationFrame(paintSoon);
+      paintSoon = requestAnimationFrame(() => { paint(); wake(); });
+      $("colors-reset").hidden = false;
+    };
+    const name = colorBy === "none" ? el("span", { textContent: names[k] })
+      : button(names[k], () => colorBy === "folder" ? toggleFolder(names[k], groupRanges(k)) : toggleValue(colorBy, k));
+    if (colorBy !== "none") { name.title = "Show only these pages"; name.filter = colorBy === "folder" ? ["folder", names[k]] : [colorBy, k]; }
+    return el("li", {}, swatch, name, el("small", { textContent: number(sizes[k]) }));
+  });
+  if (used.length > LEGEND_ROWS) rows.push(el("li", { className: "none", textContent: `and ${used.length - LEGEND_ROWS} more` }));
+  $("legend").replaceChildren(...rows);
+  $("colors-reset").hidden = !names.some((name) => custom[colorKey(name)]);
+  syncFilters();
+}
+
+$("colors-reset").onclick = () => {
+  for (const name of scheme(colorBy).names) delete custom[colorKey(name)];
+  saveCustom();
+  paint(); showLegend(); wake();
+};
+
+const colorSelect = $("color-by");
+colorSelect.append(new Option("nothing", "none"), new Option("folder", "folder"),
+  ...meta.facets.map((f) => new Option(f.name.toLowerCase(), f.key)));
+colorSelect.onchange = async () => {
+  const wanted = colorSelect.value;
+  if (facetOf.has(wanted)) try { await loadFacets(); } catch { colorSelect.value = colorBy; return; }
+  if (colorSelect.value !== wanted) return;           // changed again in the meantime
+  colorBy = wanted;
+  paint(); showLegend(); wake();
+};
+
+// ------------------------------------------------------------------ filters
+
+// Within a field a page needs one of the chosen values; it has to pass every field.
+const chosen = new Map();                             // field -> set of value numbers
+const folders = new Map();                            // folder -> [first page, page after the last, ...]
+let shownCount = N, refreshes = 0;
+
+function groupRanges(group) {
+  const { runs } = meta.colors, ranges = [];
+  for (let r = 0, i = 0; r < runs.length; i += runs[r], r += 2) if (runs[r + 1] === group) ranges.push(i, i + runs[r]);
+  return ranges;
+}
+
+function filterMask() {
+  const only = focus?.reached && focus.show !== "dim";
+  if (!chosen.size && !folders.size && !only) return null;
+  const mask = new Uint8Array(N).fill(folders.size ? 0 : 1);
+  for (const ranges of folders.values()) for (let r = 0; r < ranges.length; r += 2) mask.fill(1, ranges[r], ranges[r + 1]);
+  for (const [key, values] of chosen) {
+    const { of, first } = facetOf.get(key), good = new Uint8Array(256);
+    values.forEach((v) => { good[v] = 1; });
+    if (!first) for (let i = 0; i < N; i++) mask[i] &= good[of[i]];
+    else for (let i = 0; i < N; i++) {
+      let any = 0;
+      for (let k = first[i]; k < first[i + 1]; k++) any |= good[of[k]];
+      mask[i] &= any;
+    }
+  }
+  if (only) { const wanted = focus.show === "only"; for (let i = 0; i < N; i++) if (focus.reached[i] > 0 !== wanted) mask[i] = 0; }
+  return mask;
+}
+
+// Work out again what each arrangement shows. Selections are made in the worker; when
+// something changes meanwhile, the older result is thrown away.
+async function refresh() {
+  const turn = ++refreshes, mask = filterMask(), reached = focus?.show === "dim" ? focus.reached : null;
+  const traced = reached && Uint8Array.from(reached, (d) => d > 0 ? 1 : 0);
+  const made = await Promise.all(views.map(async (view, which) => view?.links && {
+    view, shown: mask && await selection(which, mask), trace: traced && await selection(which, traced) }));
+  if (turn !== refreshes) { made.forEach((m) => { m?.shown?.free(); m?.trace?.free(); }); return false; }
+  for (const m of made) if (m) {
+    m.view.shown?.free(); m.view.trace?.free();
+    m.view.shown = m.shown; m.view.trace = m.trace;
+  }
+  shownCount = mask ? mask.reduce((a, b) => a + b, 0) : N;
+  $("shown").hidden = !mask;
+  $("shown").textContent = shownCount ? `Showing ${number(shownCount)} of ${plural(N, "page")}` : "No page passes all of these filters.";
+  tip.hidden = true;
+  wake();
+  return true;
+}
+
+function toggle(map, key, value) {
+  if (map.has(key)) map.delete(key); else map.set(key, value);
+}
+function toggleFolder(name, ranges) { toggle(folders, name, ranges); syncFilters(); refresh(); }
+async function toggleValue(key, value) {
+  const values = chosen.get(key) ?? new Set();
+  if (values.has(value)) values.delete(value); else values.add(value);
+  if (values.size) chosen.set(key, values); else chosen.delete(key);
+  syncFilters();
+  try { await loadFacets(); } catch { chosen.delete(key); syncFilters(); return; }
+  refresh();
+}
+const isOn = ([key, value]) => key === "folder" ? folders.has(value) : !!chosen.get(key)?.has(value);
+
+// Bring every checkbox, legend entry and tag in line with what is chosen.
+function syncFilters() {
+  for (const box of $("filters").querySelectorAll("input")) box.checked = isOn(box.filter);
+  for (const b of $("legend").querySelectorAll("button")) b.setAttribute("aria-pressed", String(isOn(b.filter)));
+  const tags = [...folders].map(([name, ranges]) => [name, () => toggleFolder(name, ranges)]);
+  for (const [key, values] of chosen) for (const v of values) {
+    const { name, values: all } = facetOf.get(key);
+    tags.push([`${name}: ${all[v]}`, () => toggleValue(key, v)]);
+  }
+  $("active").replaceChildren(...tags.map(([text, remove]) => {
+    const b = button(text, remove);
+    b.setAttribute("aria-label", `Remove the filter ${text}`);
+    b.append(el("span", { textContent: "×" }));
+    return b;
+  }), ...tags.length > 1 ? [button("Clear all", clearFilters, "clear")] : []);
+}
+function clearFilters() { folders.clear(); chosen.clear(); syncFilters(); refresh(); }
+
+function checkRow(text, count, filter, change) {
+  const box = el("input", { type: "checkbox", checked: isOn(filter) });
+  box.filter = filter;
+  box.onchange = change;
+  return el("label", {}, box, el("span", { textContent: text }), el("small", { textContent: number(count) }));
+}
+
+// A long list that grows on demand.
+function longList(items, row, step = 40) {
+  const list = el("ul"), more = button("", () => grow(), "more");
+  let count = 0;
+  const grow = () => {
+    list.append(...items.slice(count, count + step).map((item) => el("li", {}, ...row(item))));
+    count += step;
+    more.hidden = count >= items.length;
+    more.textContent = `Show ${number(Math.min(step, items.length - count))} more`;
+  };
+  grow();
+  return [list, more];
+}
+
+// Folders and files right inside a folder, from the sorted list of files.
+function inside(prefix, from, to) {
+  const found = [];
+  for (let f = from; f < to; f++) {
+    const rest = cut(names.files, f).slice(prefix.length), slash = rest.indexOf("/"), name = slash < 0 ? rest : rest.slice(0, slash + 1);
+    const last = found.at(-1);
+    if (last?.name === name) last.to = f + 1; else found.push({ name, path: prefix + name, from: f, to: f + 1 });
+  }
+  return found;
+}
+function folderList(prefix, from, to) {
+  return longList(inside(prefix, from, to), ({ name, path, from: a, to: z }) => {
+    const ranges = [names.firstPage[a], names.firstPage[z]];
+    const row = checkRow(name, ranges[1] - ranges[0], ["folder", path], () => toggleFolder(path, ranges));
+    if (!name.endsWith("/")) return [row];
+    const open = button("", () => {
+      const now = open.getAttribute("aria-expanded") !== "true";
+      open.setAttribute("aria-expanded", String(now));
+      if (now && !below.childElementCount) below.append(...folderList(path, a, z));
+      below.hidden = !now;
+    }, "twist");
+    open.setAttribute("aria-expanded", "false");
+    open.setAttribute("aria-label", `Open ${path}`);
+    const below = el("div", { hidden: true });
+    return [open, row, below];
+  });
+}
+
+function filterSection(title, fill) {
+  const box = el("details", {}, el("summary", { textContent: title }));
+  box.ontoggle = () => { if (box.open && box.childElementCount === 1) box.append(...fill()); };
+  return box;
+}
+$("filters").append(
+  filterSection("Folder", () => folderList("", 0, names.firstPage.length - 1)),
+  ...meta.facets.map((f) => filterSection(f.name, () => longList(f.values.map((_, k) => k).filter((k) => f.counts[k]),
+    (k) => [checkRow(f.values[k], f.counts[k], [f.key, k], () => toggleValue(f.key, k))]))));
+
+// ------------------------------------------------------------------ everything a page rests on, and paths
+
+// One thing at a time is in focus:
+//   {from, direction, reached, count, far, show}: all pages that can be reached from one page
+//   {from, to, steps, kind}: a path
+let focus = null, routed = null, pathFrom = -1;
+const traceLooks = new Uint8Array(N * 4);
+const traceTexture = texture(traceLooks, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE);
+const RAMP = { out: ["#ffcf70", "#a8452c"], in: ["#8fd0ff", "#4a4fc4"] };
+
+// Breadth first from `start`; `reached` is the number of links away plus one, 0 for never.
+function reach(start, direction) {
+  const [at, adj] = direction === "out" ? [adjacency.outAt, adjacency.outAdj] : [adjacency.inAt, adjacency.inAdj];
+  const reached = new Uint32Array(N), queue = new Uint32Array(N);
+  let head = 0, tail = 1;
+  queue[0] = start; reached[start] = 1;
+  while (head < tail) {
+    const i = queue[head++];
+    for (let k = at[i]; k < at[i + 1]; k++) if (!reached[adj[k]]) { reached[adj[k]] = reached[i] + 1; queue[tail++] = adj[k]; }
+  }
+  return { reached, pages: queue.slice(0, tail), far: reached[queue[tail - 1]] - 1 };
+}
+
+function shortest(start, goal, directions) {
+  const lists = { out: [adjacency.outAt, adjacency.outAdj], in: [adjacency.inAt, adjacency.inAdj] };
+  const before = new Int32Array(N).fill(-1), queue = new Uint32Array(N);
+  let head = 0, tail = 1;
+  queue[0] = start; before[start] = start;
+  while (head < tail && before[goal] < 0) {
+    const i = queue[head++];
+    for (const d of directions) {
+      const [at, adj] = lists[d];
+      for (let k = at[i]; k < at[i + 1]; k++) if (before[adj[k]] < 0) { before[adj[k]] = i; queue[tail++] = adj[k]; }
+    }
+  }
+  if (before[goal] < 0) return null;
+  const steps = [goal];
+  while (steps[0] !== start) steps.unshift(before[steps[0]]);
+  return steps;
+}
+
+// Show as much of the graph as these pages take up, leaving out the farthest few.
+function flyTo(pages) {
+  const some = pages.length > 4000 ? Array.from({ length: 4000 }, (_, k) => pages[Math.floor(k * pages.length / 4000)]) : [...pages];
+  const at = some.map((i) => place(i)), middle = [0, 1, 2].map((k) => at.reduce((a, p) => a + p[k], 0) / at.length);
+  const far = at.map((p) => Math.hypot(...add(p, middle, -1))).sort((a, b) => a - b)[Math.floor((at.length - 1) * 0.95)];
+  fly(middle, Math.min(HOME, Math.max(far * 2.7, spacing * 8)));
+}
+function showFocus() {
+  if (focus.steps) flyTo(focus.steps); else flyTo(focus.pages);
+}
+
+function startTrace(i, direction) {
+  stopFocus(false);
+  const found = reach(i, direction), [close, distant] = RAMP[direction].map(rgb);
+  focus = { from: i, direction, show: "dim", count: found.pages.length - 1, ...found };
+  for (const j of found.pages) {
+    const t = Math.min(1, (found.reached[j] - 2) / Math.max(1, found.far - 1));
+    for (let c = 0; c < 3; c++) traceLooks[j * 4 + c] = j === i ? 255 : close[c] + (distant[c] - close[c]) * t;
+    traceLooks[j * 4 + 3] = looks[j * 4 + 3];
+  }
+  traceTexture.set();
+  if (selected >= 0) select(-1, { remember: false });
+  if (location.hash.length > 1) { ownHash = ""; location.hash = ""; }
+  showBar();
+  refresh().then((current) => { if (current && focus?.pages === found.pages) showFocus(); });
+}
+
+function startPath(i) {
+  stopFocus(false);
+  pathFrom = i;
+  showBar();
+  refresh();
+}
+
+const ROUTE = [238, 240, 245];
+const remakeRoute = () => {
+  routed?.free();
+  const { steps } = focus;
+  return ribbonSet(steps.slice(1).map((to, k) => [steps[k], to, ROUTE]), steps.map((i) => [i, ROUTE]));
+};
+
+function finishPath(to) {
+  const from = pathFrom;
+  pathFrom = -1;
+  let kind = "out", steps = shortest(from, to, ["out"]);
+  if (!steps) { kind = "in"; steps = shortest(from, to, ["in"]); }
+  if (!steps) { kind = "any"; steps = shortest(from, to, ["out", "in"]); }
+  focus = { from, to, kind, steps };
+  if (steps) routed = remakeRoute();
+  showBar();
+  if (!steps) { focus = null; wake(); return; }
+  showSteps();
+  showFocus();
+}
+
+function showSteps() {
+  const { from, to, kind, steps } = focus;
+  if (selected >= 0) { selected = -1; mark(-1); ownHash = ""; location.hash = ""; }
+  const told = kind === "any" ? "Neither page depends on the other. This is the shortest connection when links are followed in both directions."
+    : `${labelOf(kind === "out" ? from : to)} depends on ${labelOf(kind === "out" ? to : from)}.`;
+  const list = el("ol", { className: "steps" });
+  steps.forEach((i, k) => {
+    if (k) list.append(el("li", { className: "how", textContent: uses(steps[k - 1]).includes(i) ? "depends on" : "is used by" }));
+    list.append(pageButton(i));
+  });
+  fillSide(el("h2", { textContent: "Shortest path" }), el("p", { className: "meta", textContent: plural(steps.length - 1, "link") }),
+    el("p", { className: "summary", textContent: told }), list);
+  labelsDue = true;
+  wake();
+}
+
+function stopFocus(redraw = true) {
+  if (!focus && pathFrom < 0 && $("focus").hidden) return;
+  if (focus?.steps && !side.hidden && selected < 0) select(-1);
+  focus = null; pathFrom = -1;
+  routed?.free();
+  routed = null;
+  $("focus").hidden = true;
+  if (redraw) refresh();
+}
+
+// What a click on a page does: select it, or complete a path.
+function choose(i, options) {
+  if (pathFrom >= 0 && i !== pathFrom) finishPath(i); else select(i, options);
+}
+
+function showBar() {
+  const bar = $("focus");
+  const name = (i) => {
+    const text = labelOf(i);
+    return el("b", { textContent: text.length > 60 ? `${text.slice(0, 59)}…` : text, title: text });
+  };
+  bar.hidden = false;
+  if (pathFrom >= 0) {
+    bar.replaceChildren(el("p", {}, "Path from ", name(pathFrom), ": click the other page, or search for it."), button("Cancel", () => stopFocus()));
+    return;
+  }
+  if (focus.steps === null) {
+    bar.replaceChildren(el("p", {}, "No detected links connect ", name(focus.from), " and ", name(focus.to), "."), button("Close", () => { bar.hidden = true; }));
+    return;
+  }
+  if (focus.steps) {
+    bar.replaceChildren(el("p", {}, "Shortest path: ", name(focus.from), " to ", name(focus.to), `, ${plural(focus.steps.length - 1, "link")}`),
+      button("Show steps", showSteps), button("Stop", () => stopFocus()));
+    return;
+  }
+  const { from, direction, count, far, show } = focus;
+  const distance = far > 1 ? `, up to ${plural(far, "link")} away. Brighter is closer.` : ".";
+  const select = el("select", {}, new Option("Dim the rest", "dim"), new Option("Hide the rest", "only"), new Option("Show only the rest", "others"));
+  select.setAttribute("aria-label", "The other pages");
+  select.value = show;
+  select.onchange = () => { focus.show = select.value; refresh(); };
+  // Links are found by reading the code, and an unclear one is left out rather than guessed.
+  const note = el("small", { textContent: "Counted from the links on the pages. Some dependencies are not detected, so there can be more." });
+  bar.replaceChildren(direction === "out" ? el("p", {}, name(from), ` rests on at least ${plural(count, "page")}`, distance, note)
+    : el("p", {}, `At least ${plural(count, "page")} ${count === 1 ? "rests" : "rest"} on `, name(from), distance, note),
+  select, button("Stop", () => stopFocus()));
+}
+
+// On a small screen the options start closed.
+const options = $("options");
+options.open = !narrow.matches;
+narrow.onchange = () => { options.open = !narrow.matches; };
+options.ontoggle = () => { if (narrow.matches) fly(null); };
+
 
 // ------------------------------------------------------------------ search
 
@@ -1509,7 +2076,7 @@ function take(i) {
   hits.hidden = true;
   query.setAttribute("aria-expanded", "false");
   query.blur();
-  if (i === selected) fly(place(i), viewOf(i)); else select(i);
+  if (i === selected && pathFrom < 0) fly(place(i), viewOf(i)); else choose(i);
 }
 
 let searchTimer = 0;
@@ -1541,14 +2108,15 @@ query.onkeydown = (e) => {
 
 const say = (text) => { statusLine.textContent = text; };
 
-window.fragGraph = { get quality() { return quality; }, get drawn() { return lastDrawn; }, get selected() { return selected; }, cam };
+window.fragGraph = { get quality() { return quality; }, get drawn() { return lastDrawn; }, get selected() { return selected; }, get focus() { return focus; }, get shown() { return shownCount; }, cam };
 
 try {
   paint();
+  showLegend();
   say(`Loading ${plural(N, "page")}…`);
   const linkText = part("edges"), nameText = part("names");
   linkText.catch(() => {}); nameText.catch(() => {});
-  addNodes(0, await run("nodes", { text: await part("links"), n: N }));
+  addNodes(0, await run("nodes", { text: await part("links"), n: N, which: 0 }));
   wake();
   say(`Loading ${plural(M, "link")}…`);
   const linked = await run("links", { text: await linkText, n: N, m: M, pos: views[0].pos });
@@ -1556,11 +2124,12 @@ try {
   resize();
   paint();
   addLinks(0, linked);
-  $("by-path").disabled = $("by-folder").disabled = false;
+  $("color-by").disabled = $("by-folder").disabled = false;
   wake();
   say("Loading names…");
   names = await run("names", { text: await nameText, n: N });
   query.disabled = false;
+  $("filters").hidden = false;
   labelsDue = true;
   wake();
   say("");

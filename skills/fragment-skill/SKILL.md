@@ -147,7 +147,9 @@ the few most important findings (lowest health, highest risk, likely bugs), and 
 review tracking works: they set `reviewed_by_human: true`, `reviewer` and `reviewed_at`
 in a page's frontmatter and re-run `frag.py fragment`. Point them to
 `fragments/frag-graph.html` as well: opened in a browser, it shows every page and its links as
-a 3D graph (a click on a dot shows its summary, categories and links). Also mention that `frag.py strip`
+a 3D graph (a click on a dot shows its summary, categories and links, and pages can be colored
+and filtered by risk, code health and so on). Do not run `frag.py publish --push` unless the user
+asks for it: it makes the graph public. Also mention that `frag.py strip`
 takes the markers out of the source again. The pages keep their hashes and notes.
 
 ## Rules, and why they matter
@@ -218,6 +220,7 @@ and `check` / `apply` test the LaTeX, names and line numbers before anything is 
 | `frag.py status [--files]` | review progress, average health, risk counts |
 | `frag.py find HASH` | the page and the source line for a hash |
 | `frag.py graph [--open] [--link-base URL]` | build the 3D graph page, `frag-graph.html`; `fragment` does it too, unless `--no-graph` was given |
+| `frag.py publish [--push] [--allow-private]` | prepare a GitHub Pages site for the graph page; `--push` puts it online |
 | `frag.py strip [PATHS]` | remove the `frag:` markers from the source; `fragment --annotate` puts them back |
 
 Tuning (saved in `frag.json`, so later runs use the same values): `--max-block-lines`

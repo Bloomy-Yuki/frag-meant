@@ -17,6 +17,7 @@ Commands
   status     review progress
   find       locate a hash in the fragments and in the source
   graph      build the 3D graph page, frag-graph.html (``fragment`` does it too)
+  publish    put the graph page online with GitHub Pages
   strip      remove the frag: markers from source files (the pages stay)
 
 Run `frag.py <command> -h` for options.
@@ -460,6 +461,48 @@ def cmd_graph(args) -> int:
     return 0
 
 
+def cmd_publish(args) -> int:
+    from fraglib import publish as pub
+    from fraglib.graph import GraphError, build, read_tree
+
+    out = _out_dir(args)
+    try:
+        target = pub.find_target(out)
+        pages_on = args.push and pub.check_push(target, args.allow_private)
+        new = pub.write_workflow(target)
+        result = build(out, read_tree(out), (_root_for(out) or out).name, link_base=target.link_base)
+        if not result["nodes"]:
+            print("frag: there are no fragment pages here yet; run `frag.py fragment <paths>` first", file=sys.stderr)
+            return 1
+        _print_graph(result, out)
+        print(f"  {'wrote' if new else 'unchanged:'} {pub.WORKFLOW}")
+        others = pub.other_changes(target)
+        if others:
+            print(f"  note: {len(others)} other changed file(s) in {_short(out)}/ are not part of this. Links on the site "
+                  "lead to the version on GitHub, so commit and push them too.")
+        if args.push:
+            changed = pub.push(target, pages_on)
+            print(f"{'Pushed. In a minute or two it is' if changed else 'Nothing new to push. It is'} at {target.site}")
+            return 0
+    except GraphError as exc:
+        print(f"frag: {exc}", file=sys.stderr)
+        return 3
+    except pub.PublishError as exc:
+        print(f"frag: {exc}", file=sys.stderr)
+        return 2
+    import shlex
+
+    print(f"""
+Nothing is online yet. `frag.py publish --push` does the rest, or do it by hand:
+  1. On GitHub: Settings > Pages > Source: GitHub Actions
+     (or: gh api -X POST repos/{target.slug}/pages -f build_type=workflow)
+  2. git add {' '.join(shlex.quote(f) for f in pub.files(target))}
+     git commit -m "Publish the graph page" && git push
+Then it is at {target.site}
+A Pages site is normally open to everyone, even when the repository is private.""")
+    return 0
+
+
 def cmd_strip(args) -> int:
     from fraglib.pipeline import load_config, run, strip_markers
     from fraglib.textutil import plural
@@ -550,6 +593,13 @@ def build_parser() -> argparse.ArgumentParser:
     gr.add_argument("--json", action="store_true", help="machine-readable summary")
     gr.set_defaults(fn=cmd_graph)
 
+    pb = sub.add_parser("publish", help="put the graph page online with GitHub Pages")
+    pb.add_argument("-o", "--out", help="fragments folder (default: nearest fragments/frag.json)")
+    pb.add_argument("--push", action="store_true",
+                    help="really publish: commit the page and its workflow, turn Pages on, push (needs gh)")
+    pb.add_argument("--allow-private", action="store_true", help="also publish when the repository is private")
+    pb.set_defaults(fn=cmd_publish)
+
     st = sub.add_parser("strip", help="remove frag: markers from source files (the pages stay)")
     st.add_argument("paths", nargs="*", help="files or folders (default: everything tracked)")
     st.add_argument("-o", "--out")
@@ -560,7 +610,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.cmd == "graph":         # reads the pages only, so it does not need the parsers
+    if args.cmd in ("graph", "publish"):     # reads the pages only, so it does not need the parsers
         if not _has_numpy():
             _reexec_in_venv("numpy")
         return args.fn(args)

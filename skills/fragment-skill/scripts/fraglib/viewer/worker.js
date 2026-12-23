@@ -132,12 +132,28 @@ function linkChunks(pos, src, dst) {
 }
 
 let links = null;                                     // kept for the second arrangement
+const drawn = [{}, {}];                               // per arrangement, to pick parts from later
+
+// The items of a chunked list that pass, in the same chunks.
+function sift({ list, starts, sizes }, unit, passes) {
+  const kept = new Uint32Array(list.length), from = new Uint32Array(starts.length), count = new Uint32Array(starts.length);
+  let end = 0;
+  for (let c = 0; c < starts.length; c++) {
+    from[c] = end / unit;
+    for (let i = starts[c] * unit, stop = i + sizes[c] * unit; i < stop; i += unit)
+      if (passes(list, i)) for (let k = 0; k < unit; k++) kept[end++] = list[i + k];
+    count[c] = end / unit - from[c];
+  }
+  return { list: kept.slice(0, end), starts: from, sizes: count };
+}
+const copy = (list, { starts, sizes }) => ({ list: list.slice(), starts: starts.slice(), sizes: sizes.slice() });
 
 const tasks = {
   text: ({ text }) => unpack(text),
 
-  async nodes({ text, n }) {
+  async nodes({ text, n, which }) {
     const pos = positions(await unpack(text), n), out = nodeChunks(pos, n);
+    drawn[which].nodes = copy(out.order, out);
     return { pos, ...out };
   },
 
@@ -165,10 +181,26 @@ const tasks = {
     const inAdj = new Uint32Array(m), fill = inAt.slice();
     for (e = 0; e < m; e++) inAdj[fill[dst[e]]++] = src[e];
     links = { src, dst };
-    return { outAt, outAdj: dst.slice(), inAt, inAdj, ...linkChunks(pos, src, dst) };
+    const out = linkChunks(pos, src, dst);
+    drawn[0].links = copy(out.index, out);
+    return { outAt, outAdj: dst.slice(), inAt, inAdj, ...out };
   },
 
-  async relink({ pos }) { return linkChunks(pos, links.src, links.dst); },
+  async relink({ pos }) {
+    const out = linkChunks(pos, links.src, links.dst);
+    drawn[1].links = copy(out.index, out);
+    return out;
+  },
+
+  // The nodes in `mask` and the links between them.
+  async keep({ which, mask }) {
+    const nodes = sift(drawn[which].nodes, 1, (list, i) => mask[list[i]]);
+    const between = sift(drawn[which].links, 2, (list, i) => mask[list[i]] && mask[list[i + 1]]);
+    return { order: nodes.list, starts: nodes.starts, sizes: nodes.sizes,
+      index: between.list, linkStarts: between.starts, linkSizes: between.sizes };
+  },
+
+  async facets({ text }) { return { raw: await unpack(text) }; },
 
   // Names stay UTF-8 bytes plus offsets: a million small strings would cost far more memory.
   async names({ text, n }) {

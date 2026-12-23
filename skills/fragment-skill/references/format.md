@@ -257,11 +257,18 @@ marker. It is how the scripts recognise their own files.
   page's own **Used by** leaves out. READMEs are not dots; an import of a whole file is listed
   in the sidebar with a link to that file's README.
 - The dots are arranged twice: by links only (the default), and by links and folders.
-- Data (positions, links, names, and summaries with categories in portions of 2048 pages) is
+- Pages can be filtered and colored by `reviewed_by_human`, `reviewer`, `category`, `code_health`,
+  `risk`, `kind` and `language`, by the state of the notes (up to date, stale, not written), and by
+  whether `tested_by`, `security_notes`, `exceptions`, `side_effects` and `suggestions` list
+  something (`yes`), are `[]` (`none`) or are empty (`not set`). Fields that are the same on every
+  page are left out, except for the review status.
+- Data (positions, links, names, these fields, and summaries in portions of 2048 pages) is
   gzipped and stored inside the page, or in `frag-graph/*.js` when it is larger than 4 MB. Each
   part is only rewritten when its content changed. Dots stay where they are until pages or links
   are added or removed.
 - `#<path of a page>` at the end of the address opens the graph with that page selected.
+- `frag.py publish` writes `.github/workflows/frag-graph.yml`, which publishes this page and
+  nothing else. It never changes a workflow it did not write.
 - `--link-base URL` sets where the links to the `.md` files go. It is remembered in the page.
 
 ## frag.json

@@ -21,10 +21,12 @@ import hashlib
 import json
 import posixpath
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import unquote
 
+from .textutil import TODO
 from .yamlish import FrontMatter, split_document
 
 PAGE = "frag-graph.html"
@@ -34,6 +36,26 @@ LAYOUT_VERSION = 1              # raise this when ``layout`` changes, so old pag
 INLINE_LIMIT = 4_000_000        # characters of data; more than this goes into DATA_DIR
 DETAILS_PER_PART = 2048         # pages per file of summaries and categories
 MAX_COLORS = 12
+NOT_SET = "not set"
+MAX_VALUES = 254                # per field with free values; the rarest ones become "other"
+# What pages can be filtered and colored by: key, name, and the values in their natural
+# order (None: whatever the pages use, most common first). ``category`` can have several.
+LISTED = ["yes", "none", NOT_SET]
+FACETS = [
+    ("review", "Review", ["reviewed", "not reviewed"]),
+    ("notes", "Notes", ["up to date", "stale", "not written"]),
+    ("risk", "Risk", ["high", "medium", "low", NOT_SET]),
+    ("health", "Code health", [*(str(n) for n in range(1, 11)), NOT_SET]),
+    ("category", "Category", None),
+    ("kind", "Kind", None),
+    ("language", "Language", None),
+    ("tested_by", "Tests", LISTED),
+    ("security_notes", "Security notes", LISTED),
+    ("exceptions", "Exceptions", LISTED),
+    ("side_effects", "Side effects", LISTED),
+    ("suggestions", "Suggestions", LISTED),
+    ("reviewer", "Reviewer", None),
+]
 VIEWER = Path(__file__).resolve().parent / "viewer"
 
 _LINKS_RE = re.compile(r"^<!-- frag:links -->\n(.*?)^<!-- /frag:links -->", re.S | re.M)
@@ -69,6 +91,7 @@ class Page:
     label: str
     detail: list            # what the sidebar shows, see ``read_page``
     targets: list[str]      # pages it depends on
+    facets: dict = field(default_factory=dict)      # FACETS key -> value; a list for ``category``
 
 
 def _text(value) -> str:
@@ -102,7 +125,26 @@ def read_page(path: str, text: str) -> Page | None:
         _text(fm.get("risk")), int(fm.get("reviewed_by_human") is True), int(fm.get("stale") is True),
         [posixpath.dirname(f) for f in files],
     ]
-    return Page(path, label, detail, pages)
+    return Page(path, label, detail, pages, _facets(fm, detail))
+
+
+def _facets(fm: FrontMatter, detail: list) -> dict:
+    kind, _, summary, categories, health, risk, reviewed, stale, _ = detail
+    written = summary and TODO not in summary
+    values = {
+        "review": "reviewed" if reviewed else "not reviewed",
+        "notes": "stale" if stale else "up to date" if written else "not written",
+        "risk": risk if risk in ("high", "medium", "low") else NOT_SET,
+        "health": str(health) if health is not None and 1 <= health <= 10 else NOT_SET,
+        "category": categories or [NOT_SET],
+        "kind": kind or NOT_SET,
+        "language": _text(fm.get("language")) or NOT_SET,
+        "reviewer": _text(fm.get("reviewer")) or NOT_SET,
+    }
+    for key in ("tested_by", "security_notes", "exceptions", "side_effects", "suggestions"):
+        value = fm.get(key)
+        values[key] = NOT_SET if value is None or value == "" else "yes" if value else "none"
+    return values
 
 
 def read_tree(out: Path):
@@ -180,6 +222,35 @@ def encode_names(tree: Tree, files: list[tuple[str, int]]) -> bytes:
         "\n".join(posixpath.basename(p.path) for p in tree.pages),
         "\n".join(p.label for p in tree.pages),
     ]).encode("utf-8", "replace")
+
+
+def encode_facets(pages: list[Page]) -> tuple[list[dict], bytes]:
+    """The fields that tell pages apart, and per field one byte per page. A page can have
+    several categories: there it is a count per page, followed by all the values."""
+    about, out = [], bytearray()
+    for key, name, values in FACETS:
+        many = key == "category"
+        found = [p.facets.get(key) or NOT_SET for p in pages]
+        lists = [list(dict.fromkeys(v if isinstance(v, list) else [v])) for v in found]
+        counts = Counter(v for vs in lists for v in vs)
+        if len(counts) < 2 and key != "review":     # the same everywhere: nothing to tell apart
+            continue
+        if values is None:
+            ranked = sorted((v for v in counts if v != NOT_SET), key=lambda v: (-counts[v], v))
+            values = ranked[:MAX_VALUES - 1]
+            if len(ranked) > len(values):
+                values.append("other")
+            if NOT_SET in counts:
+                values.append(NOT_SET)
+        number = {v: k for k, v in enumerate(values)}
+        coded = [sorted({number.get(v, number.get("other", 0)) for v in vs})[:255] for vs in lists]
+        if many:
+            out += bytes(len(vs) for vs in coded)
+        out += bytes(v for vs in coded for v in vs)
+        total = Counter(v for vs in coded for v in vs)
+        about.append({"key": key, "name": name, "values": values, "counts": [total[k] for k in range(len(values))],
+                      **({"many": sum(map(len, coded))} if many else {})})
+    return about, bytes(out)
 
 
 def color_groups(files: list[tuple[str, int]]) -> dict:
@@ -358,7 +429,7 @@ def _html(meta: dict, inline: dict[str, str]) -> str:
         "META": _json(meta),
         "PARTS": "\n".join(f'<script type="text/plain" id="part-{k}">{v}</script>' for k, v in inline.items()),
         "WORKER": asset("worker.js"),
-        "VIEWER": asset("viewer.js"),
+        "VIEWER": asset("viewer.js").replace("// {{EXPLORE}}\n", asset("explore.js")),
     }
     return re.sub(r"\{\{([A-Z]+)\}\}", lambda m: fill[m.group(1)], asset("page.html"))
 
@@ -374,7 +445,9 @@ def build(out: Path, texts, project: str, link_base: str | None = None, progress
     if link_base is None:
         link_base = old.options.get("link_base")
 
-    raw: dict[str, bytes] = {"edges": encode_links(tree.links), "names": encode_names(tree, files)}
+    facets, facet_data = encode_facets(tree.pages)
+    raw: dict[str, bytes] = {"edges": encode_links(tree.links), "names": encode_names(tree, files),
+                             "facets": facet_data}
     for i in range(0, len(tree.pages), DETAILS_PER_PART):
         raw[f"d{i // DETAILS_PER_PART}"] = _json([p.detail for p in tree.pages[i:i + DETAILS_PER_PART]]).encode("utf-8")
     keys = {name: _key(data) for name, data in raw.items()}
@@ -393,7 +466,7 @@ def build(out: Path, texts, project: str, link_base: str | None = None, progress
     meta = {
         "format": DATA_FORMAT, "project": project, "nodes": len(tree.pages), "links": sum(map(len, tree.links)),
         "linkBase": link_base or "", "perPart": DETAILS_PER_PART, "dir": "" if single else DATA_DIR,
-        "colors": color_groups(files), "parts": keys,
+        "colors": color_groups(files), "facets": facets, "parts": keys,
     }
     written, wanted = [], set()
     if not single:
@@ -413,7 +486,7 @@ def _clean_data(out: Path, wanted: set[str]) -> list[str]:
     if not folder.is_dir():
         return gone
     for path in sorted(folder.glob("*.js")):
-        if path.name in wanted or not re.fullmatch(r"(links|folders|edges|names|d\d+)\.js", path.name):
+        if path.name in wanted or not re.fullmatch(r"(links|folders|edges|names|facets|d\d+)\.js", path.name):
             continue
         with open(path, "rb") as fh:
             if not fh.read(6) == b'FRAG("':

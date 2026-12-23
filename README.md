@@ -91,6 +91,8 @@ Calls `render()` and always sends status 200.
 
 ## The 3D graph
 
+**Live example: [a Lean 4 proof with 19,659 pages](https://bloomy-yuki.github.io/grh-fragmented/)**
+
 `fragments/frag-graph.html` shows the whole tree as a graph you can fly through: one dot per
 page, one line per **Depends on** link. Open it in a browser. It needs no server and loads
 nothing from the internet.
@@ -99,7 +101,13 @@ nothing from the internet.
   **W A S D** to fly, **/** to search.
 - **Click a dot** for a sidebar with its summary, categories, a link to its `.md` page, what it
   depends on and what depends on it. The address in the browser then links to that page.
-- **Color by path** gives the biggest folders their own colors (default: gray).
+- **Highlight everything it rests on**, or everything that rests on it, directly or through other
+  pages. The rest can be dimmed or hidden. **Find a path** shows the shortest chain of links
+  between two pages.
+- **Color by** folder, review status, risk, code health, category and the other frontmatter fields
+  (default: gray). Click a color in the legend to change it; your browser remembers it.
+- **Show only** some folders, or pages with certain values in those fields. Values of one field
+  add up, and a page has to pass every field you use.
 - **Group by folder** rearranges the dots so that folders stay together as well. By default
   only the links decide where a dot goes.
 
@@ -107,15 +115,21 @@ nothing from the internet.
 `frag.py fragment --no-graph` turns it off.
 
 It is built for large trees. On an Apple M1, a generated graph with 1,000,000 pages
-and 2.9 million links opens in under a second from disk and turns at 60 frames per second in
+and 2.9 million links opens in about a second from disk and turns at 60 frames per second in
 Chrome, and a real tree with 19,659 pages is one 1.3 MB file. On slower graphics cards it draws
 fewer dots and links while you move and completes the picture when you stop. Above 4 MB of
 data the page needs the folder `frag-graph/` next to it.
 
-GitHub shows the source of an HTML file, not the page, so open it from a local copy. On a GitHub
-Pages project site it works as it is, and its links lead to the `.md` files in the repository.
-For other addresses set `frag.py graph --link-base URL`. Add an empty `.nojekyll` file to the
-site, so that Pages does not try to convert the fragment pages.
+"Everything it rests on" follows the links on the pages, and frag-meant leaves a link out when it
+is not sure (see [Limitations](#limitations)). One missing link can cut off a whole branch, so
+read these numbers as "at least", most of all for Lean.
+
+**Put it online:** GitHub shows the source of an HTML file, not the page. `frag.py publish` prepares
+a GitHub Pages site with only the graph page: it writes a workflow and points the page's links at
+your repository. `frag.py publish --push` also commits these files, turns Pages on and pushes (it
+needs the [GitHub CLI](https://cli.github.com)). A Pages site is normally open to everyone, so for a
+private repository it stops unless you add `--allow-private`. For any other web address, use
+`frag.py graph --link-base URL`.
 
 ## Lean 4 proofs
 
@@ -206,6 +220,7 @@ python3 $S/frag.py validate --strict       # values, links, pages still match th
 python3 $S/frag.py status --files          # review progress
 python3 $S/frag.py find 3f9a1c2e           # where a hash lives (page + source line)
 python3 $S/frag.py graph --open            # build the 3D graph page and show it
+python3 $S/frag.py publish                 # prepare a GitHub Pages site for it (--push: put it online)
 python3 $S/frag.py strip                   # remove all frag: markers from the source
 ```
 

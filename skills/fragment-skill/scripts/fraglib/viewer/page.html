@@ -23,26 +23,34 @@
            role="combobox" aria-expanded="false" aria-controls="hits" disabled>
     <ul id="hits" role="listbox" aria-label="Matching pages" hidden></ul>
   </div>
-  <label><input type="checkbox" id="by-folder" disabled> Group by folder</label>
-  <label><input type="checkbox" id="by-path" disabled> Color by path</label>
-  <ul id="legend" hidden></ul>
-  <div class="row">
-    <button id="reset" type="button">Show all</button>
-    <button id="help-open" type="button" aria-expanded="false" aria-controls="help">Controls</button>
-  </div>
-  <dl id="help" hidden>
-    <dt>Drag</dt><dd>turn</dd>
-    <dt>Right-drag or Shift-drag</dt><dd>move sideways</dd>
-    <dt>Scroll or pinch</dt><dd>zoom to the pointer</dd>
-    <dt>W A S D, Q E</dt><dd>fly</dd>
-    <dt>Click a dot</dt><dd>show its links</dd>
-    <dt>/</dt><dd>search</dd>
-    <dt>0</dt><dd>show all</dd>
-    <dt>Esc</dt><dd>close the sidebar</dd>
-  </dl>
+  <div id="active"></div>
+  <p id="shown" role="status" hidden></p>
+  <details id="options">
+    <summary>Options</summary>
+    <label class="pick">Color by <select id="color-by" disabled></select></label>
+    <ul id="legend"></ul>
+    <button id="colors-reset" type="button" hidden>Use the standard colors</button>
+    <label><input type="checkbox" id="by-folder" disabled> Group by folder</label>
+    <section id="filters" aria-labelledby="filter-title" hidden><h2 id="filter-title">Show only</h2></section>
+    <div class="row">
+      <button id="reset" type="button">Whole graph</button>
+      <button id="help-open" type="button" aria-expanded="false" aria-controls="help">Controls</button>
+    </div>
+    <dl id="help" hidden>
+      <dt>Drag</dt><dd>turn</dd>
+      <dt>Right-drag or Shift-drag</dt><dd>move sideways</dd>
+      <dt>Scroll or pinch</dt><dd>zoom to the pointer</dd>
+      <dt>W A S D, Q E</dt><dd>fly</dd>
+      <dt>Click a dot</dt><dd>show its links</dd>
+      <dt>/</dt><dd>search</dd>
+      <dt>0</dt><dd>show the whole graph</dd>
+      <dt>Esc</dt><dd>close the sidebar, then stop highlighting</dd>
+    </dl>
+  </details>
 </header>
 
 <aside id="side" aria-label="Selected page" hidden></aside>
+<div id="focus" role="status" hidden></div>
 <p id="status" role="status">Loading the graph…</p>
 <noscript><p class="fail">The graph needs JavaScript. The same pages can be read from <a href="README.md">README.md</a>.</p></noscript>
 

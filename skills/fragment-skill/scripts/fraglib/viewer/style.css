@@ -31,7 +31,30 @@ a:hover { text-decoration-color: currentColor; }
 #panel p { margin: 2px 0 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 #panel label { display: flex; gap: 8px; align-items: center; padding: 4px 0; cursor: pointer; }
 #panel label:has(:disabled) { color: var(--muted); cursor: default; }
-input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: #b9bcc3; }
+input[type=checkbox] { flex: none; width: 15px; height: 15px; margin: 0; accent-color: #b9bcc3; }
+select { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+  height: 30px; padding: 0 6px; min-width: 0; }
+.pick select { flex: 1; }
+summary { cursor: pointer; }
+#options > summary { display: none; }
+#panel #shown { margin: 0 0 8px; color: var(--text); }
+#active { display: flex; flex-wrap: wrap; gap: 5px; }
+#active:not(:empty) { margin-bottom: 8px; }
+#active button { min-height: 26px; padding: 1px 8px; font-size: 13px; text-align: left; overflow-wrap: anywhere; }
+#active button span { margin-left: 6px; color: var(--muted); }
+#active .clear { border-color: transparent; background: none; text-decoration: underline; text-underline-offset: 3px; }
+#filters { margin-top: 10px; }
+#filters h2 { margin: 0 0 2px; font-size: 14px; }
+#filters summary { padding: 4px 0; }
+#filters ul { margin: 0 0 4px; padding: 0 0 0 15px; list-style: none; }
+#filters li { position: relative; font-size: 13px; }
+#filters label { padding: 3px 0; }
+#filters label span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#filters small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#filters .twist { position: absolute; left: -19px; top: 1px; width: 18px; min-height: 24px; padding: 0; border: 0; background: none; }
+#filters .twist::before { content: "▸"; font-size: 15px; color: var(--text); }
+#filters .twist[aria-expanded=true]::before { content: "▾"; }
+#filters .more { margin: 2px 0 6px 15px; min-height: 26px; font-size: 13px; }
 #find { position: relative; margin-bottom: 8px; }
 #query { width: 100%; height: 32px; padding: 0 9px; font: inherit; color: inherit; background: var(--panel);
   border: 1px solid var(--line); border-radius: 4px; }
@@ -44,10 +67,17 @@ input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: #b9bc
 .name { display: block; font: 13px/1.4 var(--mono); overflow-wrap: anywhere; }
 .where { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 #legend { margin: 4px 0 6px; padding: 0; list-style: none; }
-#legend li { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: baseline; padding: 1px 0;
-  font-size: 12px; overflow-wrap: anywhere; }
-#legend i { width: 10px; height: 10px; border-radius: 50%; }
+#legend li { display: grid; grid-template-columns: 18px 1fr auto; gap: 7px; align-items: center; min-height: 24px; font-size: 13px; }
+#legend .none { display: block; color: var(--muted); }
+#legend input { appearance: none; width: 18px; height: 18px; padding: 2px; border: 0; background: none; cursor: pointer; }
+#legend input::-webkit-color-swatch-wrapper { padding: 0; }
+#legend input::-webkit-color-swatch { border: 0; border-radius: 50%; }
+#legend input::-moz-color-swatch { border: 0; border-radius: 50%; }
+#legend button { min-height: 24px; padding: 0 4px; margin: 0 -4px; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
+#legend button:hover { background: #23262b; }
+#legend button[aria-pressed=true] { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 #legend small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#colors-reset { min-height: 26px; margin-bottom: 6px; font-size: 13px; }
 .row { display: flex; gap: 8px; margin-top: 8px; }
 button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
   min-height: 30px; padding: 0 11px; cursor: pointer; }
@@ -67,18 +97,28 @@ button:hover { background: #23262b; }
 #side dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 18px; }
 #side dt { color: var(--muted); }
 #side dd { margin: 0; overflow-wrap: anywhere; }
+.steps .how { padding: 1px 0 1px 12px; margin-left: 4px; border-left: 2px solid #55585f; color: var(--muted); font-size: 12px; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px 6px; }
 .tags span { padding: 0 7px; border: 1px solid #3a3e45; border-radius: 3px; font-size: 13px; }
 #side h3 { display: flex; align-items: center; gap: 8px; margin: 18px 0 4px; font-size: 14px; }
 #side h3 i { width: 14px; height: 3px; }
 #side h3 small { font-size: 13px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
-#side ul { margin: 0; padding: 0; list-style: none; }
+#side section > button:not(.more) { margin: 2px 0 6px; }
+#side ul, #side ol { margin: 0; padding: 0; list-style: none; }
 #side li button { display: block; width: calc(100% + 16px); margin: 0 -8px; padding: 5px 8px; text-align: left;
   background: none; border: 0; }
 #side li button:hover { background: #23262b; }
 #side li a { display: block; padding: 5px 0; overflow-wrap: anywhere; }
 #side .none { margin: 0; color: var(--muted); }
 #side .more { margin-top: 6px; }
+
+#focus { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2; display: flex; gap: 8px; align-items: center;
+  width: max-content; max-width: min(720px, calc(100vw - 32px)); padding: 9px 12px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 6px; }
+#focus p { margin: 0 6px 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#focus small { display: block; color: var(--muted); font-size: 12px; }
+#focus :is(button, select) { flex: none; }
+body:has(#side:not([hidden])) #focus { left: calc((100vw - var(--side)) / 2); max-width: min(720px, calc(100vw - var(--side) - 32px)); }
 
 #status { position: fixed; left: 16px; bottom: 12px; margin: 0; color: var(--muted); font-size: 13px; z-index: 1;
   pointer-events: none; font-variant-numeric: tabular-nums; }
@@ -88,6 +128,10 @@ button:hover { background: #23262b; }
 @media (max-width: 760px) {
   #panel { width: 100%; padding: 10px 12px; border-radius: 0; max-height: 55%; }
   #panel p { margin-bottom: 8px; }
+  #options > summary { display: list-item; padding: 4px 0; }
+  #focus, body:has(#side:not([hidden])) #focus { left: 50%; width: calc(100vw - 24px); max-width: none; flex-wrap: wrap; }
+  #focus p { flex: 1 1 100%; }
+  body:has(#side:not([hidden])) #focus { bottom: calc(48% + 8px); }
   body:has(#side:not([hidden])) #panel > :not(h1, #find) { display: none !important; }
   #side { top: auto; width: 100%; height: 48%; border-left: 0; border-top: 1px solid var(--line); }
 }

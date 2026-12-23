@@ -108,7 +108,7 @@ class GraphPageTest(ProjectCase):
         with mock.patch.object(graph, "available", return_value=False):     # not even numpy is needed
             self.assertEqual(self.fragment()["graph"]["written"], [graph.PAGE])
         after = self.parts()
-        self.assertEqual({k for k in before if before[k] != after[k]}, {"d0"})
+        self.assertEqual({k for k in before if before[k] != after[k]}, {"d0", "facets"})
 
     def test_without_numpy_everything_else_still_works(self):
         self.write(FILES)
@@ -176,6 +176,33 @@ class GraphDataTest(unittest.TestCase):
             inside = [i for i, p in enumerate(tree.pages) if p.path.startswith(folder)]
             self.assertEqual(inside, list(range(inside[0], inside[-1] + 1)), folder)
 
+    def test_fields_for_filters(self):
+        def one(**fm):
+            return graph.read_page(*page("a.py/01-f.md", **fm))
+
+        got = one(reviewed_by_human="true", summary="x", risk="high", code_health="3", category="[api, util]", tested_by="[]",
+                  security_notes="[leaks]").facets
+        self.assertEqual([got[k] for k in ("review", "notes", "risk", "health", "category", "tested_by", "security_notes", "exceptions")],
+                         ["reviewed", "up to date", "high", "3", ["api", "util"], "none", "yes", "not set"])
+        self.assertEqual(one(summary="x", stale="true").facets["notes"], "stale")
+        self.assertEqual(one(summary='"TODO(agent): x"').facets["notes"], "not written")
+        odd = one(risk="huge", code_health="99", category="api").facets
+        self.assertEqual((odd["risk"], odd["health"], odd["category"]), ("not set", "not set", ["not set"]))
+
+        pages = [one(category="[b, a]", risk="low"), one(category="[a]"), one()]
+        about, data = graph.encode_facets(pages)
+        self.assertEqual([f["key"] for f in about], ["review", "risk", "category"])     # the others are the same everywhere
+        self.assertEqual(about[2], {"key": "category", "name": "Category", "values": ["a", "b", "not set"], "counts": [2, 1, 1], "many": 4})
+        self.assertEqual(list(data), [1, 1, 1] + [2, 3, 3] + [2, 1, 1] + [0, 1, 0, 2])
+
+    def test_rare_values_are_put_together(self):
+        pages = [graph.Page(f"{i}", "", [], [], {"category": [f"c{i:03}", "common"], "kind": f"k{i:03}"}) for i in range(300)]
+        about, data = graph.encode_facets(pages)
+        for f in about[1:]:
+            self.assertLessEqual(len(f["values"]), 255)
+            self.assertEqual(f["values"][-1], "other")
+        self.assertEqual(len(data), 300 * 2 + 300 + about[1]["many"])
+
     def test_color_groups_cover_every_page_once(self):
         cases = {
             "flat": [(f"f{i}.py", 1) for i in range(40)],
@@ -237,11 +264,11 @@ class GraphDataTest(unittest.TestCase):
         m = sum(map(len, links))
         pos = rng.integers(0, 65536, (n, 3)).astype("<u2")
         data = {"n": n, "m": m, "pos": graph._pack(pos.T.tobytes()), "edges": graph._pack(graph.encode_links(links)),
-                "names": graph._pack(graph.encode_names(tree, files))}
+                "names": graph._pack(graph.encode_names(tree, files)), "mask": (rng.random(n) < 0.3).astype(int).tolist()}
         script = (graph.VIEWER / "worker.js").read_text(encoding="utf-8") + """
         (async () => {
           const d = JSON.parse(require("fs").readFileSync(0, "utf8")), n = d.n, m = d.m;
-          const nodes = await tasks.nodes({ text: d.pos, n });
+          const nodes = await tasks.nodes({ text: d.pos, n, which: 0 });
           const l = await tasks.links({ text: d.edges, n, m, pos: nodes.pos });
           const names = await tasks.names({ text: d.names, n });
           const cut = (at, i) => new TextDecoder().decode(names.raw.subarray(at[i], at[i + 1] - 1));
@@ -252,6 +279,9 @@ class GraphDataTest(unittest.TestCase):
             }
             return true;
           };
+          const part = await tasks.keep({ which: 0, mask: Uint8Array.from(d.mask) });
+          const partNodes = { starts: part.starts, sizes: part.sizes, sphere: nodes.sphere };
+          const partLinks = { starts: part.linkStarts, sizes: part.linkSizes, sphere: l.sphere };
           const range = (at, adj, i) => [...adj.subarray(at[i], at[i + 1])];
           const ids = Array.from({ length: n }, (_, i) => i);
           console.log(JSON.stringify({
@@ -259,7 +289,9 @@ class GraphDataTest(unittest.TestCase):
             out: ids.map((i) => range(l.outAt, l.outAdj, i)), into: ids.map((i) => range(l.inAt, l.inAdj, i)),
             drawn: Array.from({ length: m }, (_, e) => [l.index[e * 2], l.index[e * 2 + 1]]),
             sums: [nodes.sizes, l.sizes].map((s) => s.reduce((a, b) => a + b, 0)),
-            inside: [inside(nodes, nodes.order, 1), inside(l, l.index, 2)],
+            inside: [inside(nodes, nodes.order, 1), inside(l, l.index, 2), inside(partNodes, part.order, 1), inside(partLinks, part.index, 2)],
+            part: [...part.order].sort((a, b) => a - b),
+            partLinks: Array.from({ length: part.index.length / 2 }, (_, e) => [part.index[e * 2], part.index[e * 2 + 1]]),
             labels: ids.map((i) => cut(names.labels, i)), pages: ids.map((i) => cut(names.pages, i)),
             files: [...names.firstPage].slice(0, -1).map((_, f) => cut(names.files, f)), first: [...names.firstPage] }));
         })();"""
@@ -274,15 +306,27 @@ class GraphDataTest(unittest.TestCase):
         self.assertEqual(got["order"], list(range(n)))
         self.assertEqual((got["out"], got["into"]), (links, into))
         self.assertEqual(sorted(got["drawn"]), [[i, t] for i, targets in enumerate(links) for t in targets])
-        self.assertEqual((got["sums"], got["inside"]), ([n, m], [True, True]))
+        self.assertEqual((got["sums"], got["inside"]), ([n, m], [True] * 4))
+        mask = data["mask"]
+        self.assertEqual(got["part"], [i for i in range(n) if mask[i]])
+        self.assertEqual(sorted(got["partLinks"]), [[i, t] for i, ts in enumerate(links) for t in ts if mask[i] and mask[t]])
         self.assertEqual(got["labels"], [p.label for p in pages])
         self.assertEqual(got["pages"], [p.path.rpartition("/")[2] for p in pages])
         self.assertEqual(got["files"], [f for f, _ in files])
         self.assertEqual(got["first"], [0, *np.cumsum([c for _, c in files]).tolist()])
 
+    @needs_numpy
     @unittest.skipUnless(shutil.which("node"), "needs node")
-    def test_the_viewer_script_parses(self):
-        r = subprocess.run(["node", "--check", str(graph.VIEWER / "viewer.js")], capture_output=True, text=True)
+    def test_the_scripts_of_the_page_parse(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            graph.build(Path(tmp), [page("a.py/01-f.md")], "p")
+            html = (Path(tmp) / graph.PAGE).read_text(encoding="utf-8")
+        self.assertNotRegex(html, r"\{\{[A-Z]+\}\}")
+        script = re.search(r"<script>\n(.*?)</script>", html, re.S).group(1)
+        r = subprocess.run(["node", "--check", "-"], input=script, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
 
 
