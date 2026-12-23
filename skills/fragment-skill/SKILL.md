@@ -2,7 +2,7 @@
 name: fragment-skill
 description: Turn a codebase, especially AI-generated code, into a reviewable "fragment tree". The tree is a folder of markdown files that mirrors the source, with one page per function, class or import group. Each page has YAML frontmatter (reviewed_by_human, code_health 1-10, exceptions, risk, side effects ...), links to the code it depends on and the code that uses it, and a short explanation under every code block. Each snippet in the source gets a matching `frag:<hash>` comment. Use this whenever someone wants to review, audit, understand, onboard onto or troubleshoot code they did not write (AI output, a large PR, an unfamiliar repo), wants to dissect or audit a Lean 4 proof or formalization, asks to "fragment", "chunk", "break down" or "map" code for human review, wants per-function review tracking or review notes, or says something like "explain this codebase piece by piece so I can check it", even if they never say "fragment".
 license: MIT
-compatibility: Needs Python 3.11+ with tree-sitter and tree-sitter-language-pack. Grammars (about 30 MB) are downloaded on first use.
+compatibility: Needs Python 3.11+ with tree-sitter and tree-sitter-language-pack, plus numpy for the 3D graph page. Grammars (about 30 MB) are downloaded on first use.
 ---
 
 # Fragment code for human review
@@ -19,6 +19,7 @@ of labour in mind: you describe, assess and flag, and only a human marks code as
 fragments/                         <- output (default: <project root>/fragments)
 ├── README.md                      <- dashboard: progress, "needs attention", map
 ├── frag.json                      <- settings + tracked paths (keeps re-runs consistent)
+├── frag-graph.html                <- all pages and their links as a 3D graph, for the browser
 └── src/                           <- one folder per source folder
     ├── README.md                  <- folder overview
     └── server.py/                 <- one folder per source file
@@ -144,7 +145,9 @@ will go stale. (Without `--strict`, unwritten fields are only warnings too.)
 Tell the user where to start (`fragments/README.md`, then its **needs attention** table),
 the few most important findings (lowest health, highest risk, likely bugs), and how
 review tracking works: they set `reviewed_by_human: true`, `reviewer` and `reviewed_at`
-in a page's frontmatter and re-run `frag.py fragment`. Also mention that `frag.py strip`
+in a page's frontmatter and re-run `frag.py fragment`. Point them to
+`fragments/frag-graph.html` as well: opened in a browser, it shows every page and its links as
+a 3D graph (a click on a dot shows its summary, categories and links). Also mention that `frag.py strip`
 takes the markers out of the source again. The pages keep their hashes and notes.
 
 ## Rules, and why they matter
@@ -214,6 +217,7 @@ and `check` / `apply` test the LaTeX, names and line numbers before anything is 
 | `frag.py validate [--strict] [--json]` | values, structure, links, and whether the pages still match the source |
 | `frag.py status [--files]` | review progress, average health, risk counts |
 | `frag.py find HASH` | the page and the source line for a hash |
+| `frag.py graph [--open] [--link-base URL]` | build the 3D graph page, `frag-graph.html`; `fragment` does it too, unless `--no-graph` was given |
 | `frag.py strip [PATHS]` | remove the `frag:` markers from the source; `fragment --annotate` puts them back |
 
 Tuning (saved in `frag.json`, so later runs use the same values): `--max-block-lines`
@@ -230,6 +234,8 @@ functions this short are packed several to a page), `--max-md-lines` (default 30
 - **A file is missing from the tree**: it may be in an unsupported or opt-in language
   (see `fraglib/languages.py`), ignored by git, generated or minified, or over 1 MB (Lean: 32 MB). The
   root README lists the files that were skipped for a reason other than language.
+- **"frag-graph.html was not updated"**: numpy is missing. Run `frag.py doctor --install`.
+  Everything else works without it.
 - **Pages too big or too small**: adjust `--max-block-lines` / `--small-lines` and re-run.
   The notes follow the hashes.
 - **validate says "code differs"**: the source changed after the last run. Run

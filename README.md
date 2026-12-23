@@ -27,6 +27,7 @@ your-project/
 ├── src/server.py              # gets one-line markers:  # frag:1731e834
 └── fragments/
     ├── README.md              # dashboard: progress, "needs attention", map
+    ├── frag-graph.html        # the same pages as a 3D graph
     └── src/
         ├── README.md          # folder overview
         └── server.py/
@@ -88,6 +89,34 @@ Calls `render()` and always sends status 200.
 - **Limits:** no routing, no error status.
 ````
 
+## The 3D graph
+
+`fragments/frag-graph.html` shows the whole tree as a graph you can fly through: one dot per
+page, one line per **Depends on** link. Open it in a browser. It needs no server and loads
+nothing from the internet.
+
+- **Drag** to turn, **right-drag** to move sideways, **scroll** to zoom to the pointer,
+  **W A S D** to fly, **/** to search.
+- **Click a dot** for a sidebar with its summary, categories, a link to its `.md` page, what it
+  depends on and what depends on it. The address in the browser then links to that page.
+- **Color by path** gives the biggest folders their own colors (default: gray).
+- **Group by folder** rearranges the dots so that folders stay together as well. By default
+  only the links decide where a dot goes.
+
+`frag.py fragment` keeps it up to date, and `frag.py graph --open` builds and shows it.
+`frag.py fragment --no-graph` turns it off.
+
+It is built for large trees. On an Apple M1, a generated graph with 1,000,000 pages
+and 2.9 million links opens in under a second from disk and turns at 60 frames per second in
+Chrome, and a real tree with 19,659 pages is one 1.3 MB file. On slower graphics cards it draws
+fewer dots and links while you move and completes the picture when you stop. Above 4 MB of
+data the page needs the folder `frag-graph/` next to it.
+
+GitHub shows the source of an HTML file, not the page, so open it from a local copy. On a GitHub
+Pages project site it works as it is, and its links lead to the `.md` files in the repository.
+For other addresses set `frag.py graph --link-base URL`. Add an empty `.nojekyll` file to the
+site, so that Pages does not try to convert the fragment pages.
+
 ## Lean 4 proofs
 
 `.lean` files work out of the box, which makes this useful for taking apart large
@@ -125,7 +154,8 @@ cp -r frag-meant/skills/fragment-skill .claude/skills/              # Claude Cod
 cp -r frag-meant/skills/fragment-skill ~/.config/opencode/skills/   # OpenCode
 ```
 
-**Dependencies:** Python 3.11+ plus `tree-sitter` and `tree-sitter-language-pack`.
+**Dependencies:** Python 3.11+ plus `tree-sitter`, `tree-sitter-language-pack` and, for the 3D
+graph, `numpy`.
 The easiest way to get them:
 
 ```bash
@@ -175,6 +205,7 @@ python3 $S/frag.py fill notes.json         # write them back
 python3 $S/frag.py validate --strict       # values, links, pages still match the source
 python3 $S/frag.py status --files          # review progress
 python3 $S/frag.py find 3f9a1c2e           # where a hash lives (page + source line)
+python3 $S/frag.py graph --open            # build the 3D graph page and show it
 python3 $S/frag.py strip                   # remove all frag: markers from the source
 ```
 

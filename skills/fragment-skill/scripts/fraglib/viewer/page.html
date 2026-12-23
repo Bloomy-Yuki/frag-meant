@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="generator" content="frag-meant">
+<title>{{TITLE}}: dependency graph</title>
+<link rel="icon" href="data:,">
+<style>
+{{STYLE}}</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D dependency graph. Drag to turn, scroll to zoom. Use the search field to find a page without the mouse."></canvas>
+<div id="labels" aria-hidden="true"></div>
+<div id="tip" hidden></div>
+
+<header id="panel">
+  <h1 id="project">{{TITLE}}</h1>
+  <p id="counts"></p>
+  <div id="find">
+    <input id="query" type="search" placeholder="Find a page" aria-label="Find a page" autocomplete="off" spellcheck="false"
+           role="combobox" aria-expanded="false" aria-controls="hits" disabled>
+    <ul id="hits" role="listbox" aria-label="Matching pages" hidden></ul>
+  </div>
+  <label><input type="checkbox" id="by-folder" disabled> Group by folder</label>
+  <label><input type="checkbox" id="by-path" disabled> Color by path</label>
+  <ul id="legend" hidden></ul>
+  <div class="row">
+    <button id="reset" type="button">Show all</button>
+    <button id="help-open" type="button" aria-expanded="false" aria-controls="help">Controls</button>
+  </div>
+  <dl id="help" hidden>
+    <dt>Drag</dt><dd>turn</dd>
+    <dt>Right-drag or Shift-drag</dt><dd>move sideways</dd>
+    <dt>Scroll or pinch</dt><dd>zoom to the pointer</dd>
+    <dt>W A S D, Q E</dt><dd>fly</dd>
+    <dt>Click a dot</dt><dd>show its links</dd>
+    <dt>/</dt><dd>search</dd>
+    <dt>0</dt><dd>show all</dd>
+    <dt>Esc</dt><dd>close the sidebar</dd>
+  </dl>
+</header>
+
+<aside id="side" aria-label="Selected page" hidden></aside>
+<p id="status" role="status">Loading the graph…</p>
+<noscript><p class="fail">The graph needs JavaScript. The same pages can be read from <a href="README.md">README.md</a>.</p></noscript>
+
+<script type="application/json" id="meta">{{META}}</script>
+{{PARTS}}
+<script type="text/plain" id="worker-code">
+{{WORKER}}</script>
+<script>
+{{VIEWER}}</script>
+</body>
+</html>

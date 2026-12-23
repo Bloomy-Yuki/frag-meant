@@ -15,7 +15,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import FORMAT_VERSION, __version__
+from . import FORMAT_VERSION, __version__, graph
 from .chunker import ChunkOptions, Chunker, Unit
 from .deps import FileFacts, build_graph, collect_imports, collect_refs
 from .languages import Lang, detect, header_language
@@ -43,7 +43,7 @@ GENERATED = [
 ]
 OPTION_DEFAULTS = {
     "max_block_lines": 80, "max_md_lines": 300, "small_lines": 6, "annotate": True,
-    "langs": None, "all_langs": False, "exclude": [],
+    "langs": None, "all_langs": False, "exclude": [], "graph": True,
 }
 
 
@@ -366,7 +366,9 @@ def run(cfg: Config, dry_run: bool = False) -> dict:
         facts.append(FileFacts(w.rel, w.lang, w.units, collect_refs(w.tree, src), collect_imports(w.tree, src, w.lang)))
 
     failed = [w for w in works if w.ann.status == "verify-failed"]
-    site = Site(cfg.root, cfg.out, works, store, build_graph(facts))
+    with_graph = bool(cfg.options.get("graph", True))
+    has_page = with_graph and bool(works) and (graph.available() or (cfg.out / graph.PAGE).is_file())
+    site = Site(cfg.root, cfg.out, works, store, build_graph(facts), graph.PAGE if has_page else None)
     site.render([f"`{s.rel}`: {s.reason}" for s in skipped]
                 + [f"`{w.rel}`: markers could not be inserted safely ({w.ann.detail})" for w in failed])
 
@@ -380,6 +382,11 @@ def run(cfg: Config, dry_run: bool = False) -> dict:
     written, deleted = _write_outputs(cfg.out, site.outputs, store, dry_run)
     if not dry_run:
         cfg.save()
+    graph_result = None
+    if not dry_run:
+        graph_result = _graph_page(cfg, site.outputs) if with_graph else None
+        if not with_graph:
+            graph.remove(cfg.out)
     return {
         "out": str(cfg.out), "root": str(cfg.root), "files": len(works),
         "fragments": sum(len(r.fragments) for r in site.records.values()),
@@ -388,10 +395,18 @@ def run(cfg: Config, dry_run: bool = False) -> dict:
         "annotation_failed": [w.rel for w in failed],
         "annotation_partial": {w.rel: sum(len(u.blocks) for u in w.units) - len(w.ann.placed)
                                for w in works if w.ann.status == "partial"},
-        "md_written": written, "md_deleted": deleted,
+        "md_written": written, "md_deleted": deleted, "graph": graph_result,
         "notes_dropped": [f"{o.rel}: {o.block.label}" for o in dropped],
         "skipped": [f"{s.rel}: {s.reason}" for s in skipped], **site.stats, "dry_run": dry_run,
     }
+
+
+def _graph_page(cfg: Config, outputs: dict[str, str]) -> dict:
+    """Everything else is written by now, so a problem here must not fail the run."""
+    try:
+        return graph.build(cfg.out, outputs.items(), cfg.root.name)
+    except (graph.GraphError, OSError) as exc:
+        return {"problem": str(exc)}
 
 
 def _write_outputs(out: Path, outputs: dict[str, str], store: Store, dry_run: bool) -> tuple[list[str], list[str]]:

@@ -16,6 +16,9 @@ The package is split by concern:
 - ``indexes``    layout of the README dashboards
 - ``pipeline``   the ``fragment`` and ``strip`` commands
 - ``checks``     ``todo``, ``validate``, ``status`` and ``find``
+- ``graph``      the 3D graph page: collects the links, packs the data
+- ``layout``     where each dot of the graph goes (the only part that needs numpy)
+- ``viewer/``    the HTML, CSS and JavaScript of the graph page
 - ``fill``       writes prose and assessments from JSON into the pages
 """
 

@@ -51,9 +51,9 @@ class Placed:
 class Site:
     """Renders all pages of one run."""
 
-    def __init__(self, root: Path, out: Path, works: list, store: Store, graph: Graph):
+    def __init__(self, root: Path, out: Path, works: list, store: Store, graph: Graph, graph_page: str | None = None):
         self.root, self.out = root, out
-        self.works, self.store, self.graph = works, store, graph
+        self.works, self.store, self.graph, self.graph_page = works, store, graph, graph_page
         self.outputs: dict[str, str] = {}
         self.records: dict[str, FileRecord] = {}
         self.stats = {"new": 0, "stale": 0, "reset_reviews": 0}
@@ -306,4 +306,4 @@ class Site:
         walk("", 0)
         self.outputs["README.md"] = root_readme(
             self.root.name, self._description(("root", ""), "README.md", ROOT_TODO),
-            [f for rec in self.records.values() for f in rec.fragments], tree, skipped)
+            [f for rec in self.records.values() for f in rec.fragments], tree, skipped, self.graph_page)

@@ -1,0 +1,93 @@
+:root {
+  --bg: #0c0d0f; --panel: #15171a; --line: #2a2d32; --text: #d9dbdf; --muted: #969aa2;
+  --out: #eaa53a; --in: #5fb0ee; --side: 380px;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, sans-serif; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; cursor: grab;
+  touch-action: none; }
+canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--line); }
+canvas.dragging { cursor: grabbing; }
+canvas.over { cursor: pointer; }
+a { color: var(--text); text-underline-offset: 3px; text-decoration-color: var(--muted); }
+a:hover { text-decoration-color: currentColor; }
+:is(a, button, input):focus-visible { outline: 2px solid var(--in); outline-offset: 2px; }
+
+#labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; font: 12px/1 var(--mono); }
+#labels span { position: absolute; left: 0; top: 0; white-space: pre; color: #c3c6cc; will-change: transform;
+  text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 6px var(--bg); }
+#labels .main { color: #fff; font-weight: 600; }
+#tip { position: fixed; left: 0; top: 0; max-width: 420px; padding: 6px 9px; pointer-events: none; z-index: 3;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 4px; overflow-wrap: anywhere; }
+#tip b { display: block; font: 600 13px/1.4 var(--mono); }
+#tip span { color: var(--muted); font-size: 12px; }
+
+#panel { position: fixed; left: 0; top: 0; width: 264px; max-height: 100%; overflow-y: auto; padding: 14px 16px;
+  z-index: 2; background: color-mix(in srgb, var(--bg) 82%, transparent); border-bottom-right-radius: 6px; }
+#panel h1 { margin: 0; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+#panel p { margin: 2px 0 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#panel label { display: flex; gap: 8px; align-items: center; padding: 4px 0; cursor: pointer; }
+#panel label:has(:disabled) { color: var(--muted); cursor: default; }
+input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: #b9bcc3; }
+#find { position: relative; margin-bottom: 8px; }
+#query { width: 100%; height: 32px; padding: 0 9px; font: inherit; color: inherit; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 4px; }
+#query::placeholder { color: var(--muted); opacity: 1; }
+#hits { margin: 4px 0 0; padding: 0; list-style: none; max-height: 45vh; overflow-y: auto; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 4px; }
+#hits li { padding: 6px 9px; cursor: pointer; }
+#hits li:is(:hover, [aria-selected=true]) { background: #23262b; }
+#hits li.none { color: var(--muted); cursor: default; background: none; }
+.name { display: block; font: 13px/1.4 var(--mono); overflow-wrap: anywhere; }
+.where { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+#legend { margin: 4px 0 6px; padding: 0; list-style: none; }
+#legend li { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: baseline; padding: 1px 0;
+  font-size: 12px; overflow-wrap: anywhere; }
+#legend i { width: 10px; height: 10px; border-radius: 50%; }
+#legend small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.row { display: flex; gap: 8px; margin-top: 8px; }
+button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+  min-height: 30px; padding: 0 11px; cursor: pointer; }
+button:hover { background: #23262b; }
+#help { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 12px 0 0; font-size: 12px; }
+#help dt { color: var(--muted); }
+#help dd { margin: 0; }
+
+#side { position: fixed; right: 0; top: 0; bottom: 0; width: var(--side); overflow-y: auto; padding: 16px 18px 32px;
+  z-index: 2; background: var(--panel); border-left: 1px solid var(--line); overscroll-behavior: contain; }
+#side h2 { margin: 0 40px 2px 0; font: 600 16px/1.35 var(--mono); overflow-wrap: anywhere; }
+#side .close { position: absolute; right: 12px; top: 12px; width: 32px; min-height: 32px; padding: 0; font-size: 18px;
+  line-height: 1; border-color: transparent; }
+#side .meta { margin: 0 0 12px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+#side .summary { margin: 0 0 12px; }
+#side .open { display: block; margin: 0 0 14px; font-weight: 600; overflow-wrap: anywhere; }
+#side dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 18px; }
+#side dt { color: var(--muted); }
+#side dd { margin: 0; overflow-wrap: anywhere; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.tags span { padding: 0 7px; border: 1px solid #3a3e45; border-radius: 3px; font-size: 13px; }
+#side h3 { display: flex; align-items: center; gap: 8px; margin: 18px 0 4px; font-size: 14px; }
+#side h3 i { width: 14px; height: 3px; }
+#side h3 small { font-size: 13px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+#side ul { margin: 0; padding: 0; list-style: none; }
+#side li button { display: block; width: calc(100% + 16px); margin: 0 -8px; padding: 5px 8px; text-align: left;
+  background: none; border: 0; }
+#side li button:hover { background: #23262b; }
+#side li a { display: block; padding: 5px 0; overflow-wrap: anywhere; }
+#side .none { margin: 0; color: var(--muted); }
+#side .more { margin-top: 6px; }
+
+#status { position: fixed; left: 16px; bottom: 12px; margin: 0; color: var(--muted); font-size: 13px; z-index: 1;
+  pointer-events: none; font-variant-numeric: tabular-nums; }
+.fail, #status.fail { position: fixed; inset: 0; margin: auto; width: min(480px, 90vw); height: fit-content;
+  color: var(--text); font-size: 15px; pointer-events: auto; }
+
+@media (max-width: 760px) {
+  #panel { width: 100%; padding: 10px 12px; border-radius: 0; max-height: 55%; }
+  #panel p { margin-bottom: 8px; }
+  body:has(#side:not([hidden])) #panel > :not(h1, #find) { display: none !important; }
+  #side { top: auto; width: 100%; height: 48%; border-left: 0; border-top: 1px solid var(--line); }
+}

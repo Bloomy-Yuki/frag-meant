@@ -35,6 +35,8 @@ Unreviewed fragments with the lowest code health or the highest risk come first.
 
 ## Map
 
+[`frag-graph.html`](frag-graph.html) shows all pages and their links as a 3D graph. Open it in a browser from a local copy; GitHub only shows its source.
+
 - [`shortener/`](shortener/README.md) · 12 fragments, 0 reviewed
   - [`__init__.py`](shortener/__init__.py/README.md) · 1 fragment, 0 reviewed
   - [`api.py`](shortener/api.py/README.md) · 3 fragments, 0 reviewed

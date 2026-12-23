@@ -3,7 +3,7 @@
 Contents: [Layout](#layout) · [Units and blocks](#units-and-blocks) ·
 [Fragment page](#fragment-page) · [Frontmatter](#frontmatter) · [Regions](#regions) ·
 [Markers and hashes](#markers-and-hashes) · [Re-runs, stale, review reset](#re-runs-stale-and-review-reset) ·
-[READMEs](#readmes) · [frag.json](#fragjson) · [Languages](#languages)
+[READMEs](#readmes) · [Graph page](#graph-page) · [frag.json](#fragjson) · [Languages](#languages)
 
 ## Layout
 
@@ -16,6 +16,7 @@ show when the folder is opened.
 fragments/
 ├── README.md               root dashboard
 ├── frag.json               settings
+├── frag-graph.html         3D graph of all pages (big trees: plus the folder frag-graph/)
 └── app/
     ├── README.md           folder overview
     └── server.py/
@@ -246,6 +247,23 @@ somebody replaces it.
 The first line of each README is an invisible `<!-- frag:readme root|dir|file ... -->`
 marker. It is how the scripts recognise their own files.
 
+## Graph page
+
+`frag-graph.html` is generated from the finished pages by `frag.py fragment` and
+`frag.py graph`. Do not edit it.
+
+- Every fragment page is a dot and every page listed under **Depends on** is a link. The
+  sidebar's **Used by** is the same links read backwards, so it also lists import pages that a
+  page's own **Used by** leaves out. READMEs are not dots; an import of a whole file is listed
+  in the sidebar with a link to that file's README.
+- The dots are arranged twice: by links only (the default), and by links and folders.
+- Data (positions, links, names, and summaries with categories in portions of 2048 pages) is
+  gzipped and stored inside the page, or in `frag-graph/*.js` when it is larger than 4 MB. Each
+  part is only rewritten when its content changed. Dots stay where they are until pages or links
+  are added or removed.
+- `#<path of a page>` at the end of the address opens the graph with that page selected.
+- `--link-base URL` sets where the links to the `.md` files go. It is remembered in the page.
+
 ## frag.json
 
 ```json
@@ -255,7 +273,7 @@ marker. It is how the scripts recognise their own files.
   "root": "..",
   "paths": ["app", "web/api.ts"],
   "options": {"max_block_lines": 80, "max_md_lines": 300, "small_lines": 6,
-              "annotate": true, "langs": null, "all_langs": false, "exclude": []}
+              "annotate": true, "langs": null, "all_langs": false, "exclude": [], "graph": true}
 }
 ```
 

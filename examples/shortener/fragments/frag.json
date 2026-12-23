@@ -12,6 +12,7 @@
     "annotate": true,
     "langs": null,
     "all_langs": false,
-    "exclude": []
+    "exclude": [],
+    "graph": true
   }
 }

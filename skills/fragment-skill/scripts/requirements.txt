@@ -3,3 +3,4 @@
 --only-binary tree-sitter-language-pack
 tree-sitter>=0.23
 tree-sitter-language-pack>=1.29,<3
+numpy>=1.26

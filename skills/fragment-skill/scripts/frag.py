@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["tree-sitter>=0.23", "tree-sitter-language-pack>=1.29,<3"]
+# dependencies = ["tree-sitter>=0.23", "tree-sitter-language-pack>=1.29,<3", "numpy>=1.26"]
 # [tool.uv]
 # no-build-package = ["tree-sitter-language-pack"]
 # ///
@@ -16,6 +16,7 @@ Commands
   validate   check frontmatter values, structure, and that pages match the source
   status     review progress
   find       locate a hash in the fragments and in the source
+  graph      build the 3D graph page, frag-graph.html (``fragment`` does it too)
   strip      remove the frag: markers from source files (the pages stay)
 
 Run `frag.py <command> -h` for options.
@@ -50,6 +51,13 @@ def _deps_ok() -> bool:
     return True
 
 
+def _has_numpy() -> bool:
+    """Only the graph page needs it, so everything else works without."""
+    from fraglib.graph import available
+
+    return available()
+
+
 def _in_private_venv() -> bool:
     # A venv's python is a symlink to the base interpreter, so compare prefixes,
     # not executables.
@@ -59,13 +67,13 @@ def _in_private_venv() -> bool:
         return False
 
 
-def _reexec_in_venv() -> None:
+def _reexec_in_venv(modules: str = "tree_sitter, tree_sitter_language_pack") -> None:
     """Run inside the private venv when the current interpreter lacks the deps."""
     py = _venv_python()
     if not py.exists() or os.environ.get("FRAG_REEXEC") == "1" or _in_private_venv():
         return
     # After a Python upgrade the venv may be broken. Then fall through to the install hint.
-    check = subprocess.run([str(py), "-c", "import tree_sitter, tree_sitter_language_pack"], capture_output=True)
+    check = subprocess.run([str(py), "-c", f"import {modules}"], capture_output=True)
     if check.returncode != 0:
         return
     env = dict(os.environ, FRAG_REEXEC="1")
@@ -106,7 +114,7 @@ def _install() -> int:
 
 
 def cmd_doctor(args) -> int:
-    if args.install and not _deps_ok():
+    if args.install and not (_deps_ok() and _has_numpy()):
         code = _install()
         if code:
             return code
@@ -131,6 +139,10 @@ def cmd_doctor(args) -> int:
             print(f"{pkg:26} {md.version(pkg)}")
         except md.PackageNotFoundError:  # pragma: no cover
             print(f"{pkg:26} ?")
+    if _has_numpy():
+        print(f"{'numpy':26} {md.version('numpy')}")
+    else:
+        print(f"{'numpy':26} missing: no graph page (`frag.py doctor --install` adds it)")
     import tree_sitter_language_pack as tslp
 
     try:
@@ -172,7 +184,7 @@ def cmd_fragment(args) -> int:
         "max_block_lines": args.max_block_lines, "max_md_lines": args.max_md_lines,
         "small_lines": args.small_lines, "all_langs": True if args.all_langs else None,
         "langs": [s.strip() for s in args.langs.split(",") if s.strip()] if args.langs else None,
-        "annotate": args.annotate,
+        "annotate": args.annotate, "graph": args.graph,
     }
     try:
         cfg = make_config(args.paths, args.out, args.root, overrides)
@@ -197,6 +209,7 @@ def cmd_fragment(args) -> int:
           f"{'would delete' if args.dry_run else 'deleted'} {len(result['md_deleted'])}")
     print(f"  new fragments: {result['new']} · stale: {result['stale']} · reviews reset by code changes: "
           f"{result['reset_reviews']}")
+    _print_graph(result["graph"], out)
     for rel, n in result["annotation_partial"].items():
         print(f"  note: {rel}: {plural(n, 'marker')} left out (the file would not parse the same with them)")
     for rel in result["annotation_failed"]:
@@ -211,6 +224,20 @@ def cmd_fragment(args) -> int:
     if not args.dry_run and (result["new"] or result["stale"]):
         print(f"next: python3 {_short(Path(__file__).resolve())} todo -o {shown_out}")
     return 0
+
+
+def _print_graph(graph: dict | None, out: Path) -> None:
+    from fraglib.graph import DATA_DIR, PAGE
+    from fraglib.textutil import plural
+
+    if graph is None:
+        return
+    if "problem" in graph:
+        print(f"  note: {PAGE} was not updated: {graph['problem']}")
+    elif graph["nodes"]:
+        data = "" if graph["single_file"] else f" (its data is in {DATA_DIR}/)"
+        print(f"  graph: {_short(out / PAGE)}{data}: {plural(graph['nodes'], 'page')}, {plural(graph['links'], 'link')}, "
+              f"{'updated' if graph['written'] or graph['deleted'] else 'unchanged'}")
 
 
 def _short(path: Path) -> str:
@@ -403,6 +430,36 @@ def cmd_find(args) -> int:
     return 0
 
 
+def cmd_graph(args) -> int:
+    from fraglib.graph import GraphError, build, read_tree
+
+    out = _out_dir(args)
+    if args.link_base and not args.link_base.startswith(("https://", "http://")):
+        print("frag: --link-base must be a web address that starts with https://", file=sys.stderr)
+        return 2
+    root = _root_for(out)
+    try:
+        result = build(out, read_tree(out), (root or out).name, link_base=args.link_base,
+                       progress=None if args.json else lambda what: print(f"  {what} ...", flush=True))
+    except GraphError as exc:
+        print(f"frag: {exc}", file=sys.stderr)
+        return 3
+    if args.json:
+        _print_json(result)
+        return 0
+    if not result["nodes"]:
+        print("frag: there are no fragment pages here yet; run `frag.py fragment <paths>` first", file=sys.stderr)
+        return 1
+    _print_graph(result, out)
+    if args.open:
+        import webbrowser
+
+        from fraglib.graph import PAGE
+
+        webbrowser.open((out / PAGE).as_uri())
+    return 0
+
+
 def cmd_strip(args) -> int:
     from fraglib.pipeline import load_config, run, strip_markers
     from fraglib.textutil import plural
@@ -440,6 +497,8 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--dry-run", action="store_true", help="show what would change, write nothing")
     f.add_argument("--annotate", action=argparse.BooleanOptionalAction, default=None,
                    help="write frag: markers into the source (on by default; the choice is remembered)")
+    f.add_argument("--graph", action=argparse.BooleanOptionalAction, default=None,
+                   help="build the 3D graph page as well (on by default; the choice is remembered)")
     f.add_argument("--max-block-lines", type=int, help="split longer functions into parts (default 80)")
     f.add_argument("--max-md-lines", type=int, help="split units bigger than this into several .md (default 300)")
     f.add_argument("--small-lines", type=int, help="functions up to this size are packed together (default 6)")
@@ -483,6 +542,14 @@ def build_parser() -> argparse.ArgumentParser:
     fi.add_argument("--json", action="store_true")
     fi.set_defaults(fn=cmd_find)
 
+    gr = sub.add_parser("graph", help="build the 3D graph page from the fragment pages")
+    gr.add_argument("-o", "--out", help="fragments folder (default: nearest fragments/frag.json)")
+    gr.add_argument("--open", action="store_true", help="show it in the browser afterwards")
+    gr.add_argument("--link-base", metavar="URL", help="web address of the fragments folder for links to the .md files "
+                    '(remembered; "" goes back to links next to the page)')
+    gr.add_argument("--json", action="store_true", help="machine-readable summary")
+    gr.set_defaults(fn=cmd_graph)
+
     st = sub.add_parser("strip", help="remove frag: markers from source files (the pages stay)")
     st.add_argument("paths", nargs="*", help="files or folders (default: everything tracked)")
     st.add_argument("-o", "--out")
@@ -492,9 +559,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.cmd == "graph":         # reads the pages only, so it does not need the parsers
+        if not _has_numpy():
+            _reexec_in_venv("numpy")
+        return args.fn(args)
     if not _deps_ok():
         _reexec_in_venv()
-    args = build_parser().parse_args(argv)
+    elif args.cmd == "fragment" and not _has_numpy():
+        _reexec_in_venv("tree_sitter, tree_sitter_language_pack, numpy")
     if args.cmd != "doctor" and not _deps_ok():
         from fraglib.parsing import INSTALL_HINT
 

@@ -153,7 +153,7 @@ def _attention(frags: list[FragRecord]) -> list[FragRecord]:
 
 
 def root_readme(project: str, description: str, frags: list[FragRecord],
-                tree_lines: list[str], skipped: list[str]) -> str:
+                tree_lines: list[str], skipped: list[str], graph_page: str | None = None) -> str:
     st = _stats(frags)
     pct = f" ({round(100 * st['reviewed'] / st['total'])}%)" if st["total"] else ""
     avg = f"{st['avg']}/10" if st["avg"] is not None else "—"
@@ -180,7 +180,11 @@ def root_readme(project: str, description: str, frags: list[FragRecord],
     else:
         out.append("Nothing flagged yet. Fragments show up here once they have a `code_health` "
                    "of 6 or less, a medium/high `risk`, or stale notes.")
-    out += ["", "## Map", "", *tree_lines, ""]
+    out += ["", "## Map", ""]
+    if graph_page:
+        out += [f"[`{graph_page}`]({graph_page}) shows all pages and their links as a 3D graph. "
+                "Open it in a browser from a local copy; GitHub only shows its source.", ""]
+    out += [*tree_lines, ""]
     if skipped:
         out += ["<details><summary>Files that were not fragmented</summary>", "",
                 *[f"- {s}" for s in skipped], "", "</details>", ""]
