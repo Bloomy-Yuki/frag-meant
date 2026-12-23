@@ -203,22 +203,21 @@ class GraphDataTest(unittest.TestCase):
             self.assertEqual(f["values"][-1], "other")
         self.assertEqual(len(data), 300 * 2 + 300 + about[1]["many"])
 
-    def test_color_groups_cover_every_page_once(self):
-        cases = {
-            "flat": [(f"f{i}.py", 1) for i in range(40)],
-            "one deep folder": [("a/b/c/d.py", 3)],
-            "many folders": [(f"d{i:02}/f.py", i + 1) for i in range(40)],
-            "mixed": sorted([("a/x.py", 2), ("a/b/x.py", 90)] + [(f"a/c/{i:02}/x.py", 5) for i in range(30)] + [("z/x.py", 1)],
-                            key=lambda f: (f[0].split("/")[:-1], f[0])),
-        }
-        for name, files in cases.items():
-            with self.subTest(name):
-                got = graph.color_groups(files)
-                total = sum(n for _, n in files)
-                self.assertLessEqual(len(got["names"]), graph.MAX_COLORS)
-                self.assertEqual(len(set(got["names"])), len(got["names"]))
-                self.assertEqual((sum(got["sizes"]), sum(got["runs"][::2])), (total, total))
-        self.assertGreater(len(graph.color_groups(cases["mixed"])["names"]), 4)
+    def test_suggested_folders(self):
+        def tree(*files):
+            return sorted(files, key=lambda f: (f[0].split("/")[:-1], f[0]))
+
+        big = graph.big_folders
+        self.assertEqual(big(tree(("a.py", 3), ("b.py", 1))), [])                      # nothing but files
+        self.assertEqual(big(tree(("a/b/c/d.py", 3))), ["a/b/c/"])
+        self.assertEqual(big(tree(("src/x/a.py", 9), ("src/y/a.py", 5), ("tests/a.py", 2))), ["src/x/", "src/y/", "tests/"])
+        many = big(tree(*[(f"d{i:02}/f.py", i + 1) for i in range(40)]))
+        self.assertEqual(many, [f"d{i:02}/" for i in range(28, 40)])                    # the biggest ones
+        mixed = big(tree(("z/x.py", 1), ("a/b/x.py", 90), *[(f"a/c/{i:02}/x.py", 5) for i in range(30)]))
+        self.assertLessEqual(len(mixed), graph.MAX_COLORS)
+        self.assertTrue({"z/", "a/b/"} < set(mixed))
+        for x in mixed:                                                                 # none is inside another
+            self.assertFalse([y for y in mixed if y != x and y.startswith(x)])
 
     @needs_numpy
     def test_text_from_the_code_cannot_end_the_script(self):

@@ -111,6 +111,10 @@ Explanation written by the agent: what it does, **Can do**, **Limits**, callouts
   names, and the class a variable visibly holds (`store = LinkStore()`, `s: LinkStore`).
   They would rather miss a link than invent one: calls through dynamic dispatch, reflection
   or string lookups are not found.
+- **Lean:** a variable from a `variable` line links the page that uses it to its type. When the
+  text does not say what `D` is, `D.foo` is linked only if a single declaration `X.foo` can be
+  meant: it can be seen from there, no structure has a field `foo`, and `foo` is not used
+  elsewhere for something from a library.
 - The intro region stays empty on pages with a single block and above import lists.
 
 ## Frontmatter
@@ -261,7 +265,8 @@ marker. It is how the scripts recognise their own files.
   `risk`, `kind` and `language`, by the state of the notes (up to date, stale, not written), and by
   whether `tested_by`, `security_notes`, `exceptions`, `side_effects` and `suggestions` list
   something (`yes`), are `[]` (`none`) or are empty (`not set`). Fields that are the same on every
-  page are left out, except for the review status.
+  page are left out, except for the review status. Folders have no color until somebody picks
+  one; picked folders and changed colors are kept in the browser, not in the page.
 - Data (positions, links, names, these fields, and summaries in portions of 2048 pages) is
   gzipped and stored inside the page, or in `frag-graph/*.js` when it is larger than 4 MB. Each
   part is only rewritten when its content changed. Dots stay where they are until pages or links

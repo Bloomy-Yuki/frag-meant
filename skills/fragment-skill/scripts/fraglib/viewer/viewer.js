@@ -995,9 +995,9 @@ async function showSide(i) {
   fillSide(el("h2", { textContent: labelOf(i) }), el("p", { className: "meta", textContent: file }), info,
     button("Find a path to another page", () => startPath(i)),
     pageList("Depends on", "var(--out)", uses(i), "Nothing else in this project.",
-      button("Highlight everything it rests on", () => startTrace(i, "out"))), wholeFiles,
+      button("Follow all links from here", () => startTrace(i, "out"))), wholeFiles,
     pageList("Used by", "var(--in)", usedBy(i), "Nothing found in this project.",
-      button("Highlight everything that rests on it", () => startTrace(i, "in"))));
+      button("Follow all links to here", () => startTrace(i, "in"))));
   const open = el("a", { className: "open", href: urlOf(path), target: "_blank", rel: "noopener",
     textContent: `Open ${path.slice(file.length + 1)}` });
   info.append(open);
@@ -1252,7 +1252,12 @@ query.onkeydown = (e) => {
 
 const say = (text) => { statusLine.textContent = text; };
 
-window.fragGraph = { get quality() { return quality; }, get drawn() { return lastDrawn; }, get selected() { return selected; }, get focus() { return focus; }, get shown() { return shownCount; }, cam };
+window.fragGraph = { get quality() { return quality; }, get drawn() { return lastDrawn; }, get selected() { return selected; }, get focus() { return focus; }, get shown() { return shownCount; }, cam,
+  colorCounts() {                                     // "r,g,b" -> dots of that color
+    const counts = {};
+    for (let i = 0; i < N; i++) { const c = looks.subarray(i * 4, i * 4 + 3).join(); counts[c] = (counts[c] ?? 0) + 1; }
+    return counts;
+  } };
 
 try {
   paint();
@@ -1268,11 +1273,11 @@ try {
   resize();
   paint();
   addLinks(0, linked);
-  $("color-by").disabled = $("by-folder").disabled = false;
+  $("by-folder").disabled = false;
   wake();
   say("Loading names…");
   names = await run("names", { text: await nameText, n: N });
-  query.disabled = false;
+  query.disabled = $("color-by").disabled = false;
   $("filters").hidden = false;
   labelsDue = true;
   wake();

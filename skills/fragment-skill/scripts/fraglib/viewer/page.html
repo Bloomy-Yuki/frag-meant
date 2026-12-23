@@ -29,7 +29,11 @@
     <summary>Options</summary>
     <label class="pick">Color by <select id="color-by" disabled></select></label>
     <ul id="legend"></ul>
-    <button id="colors-reset" type="button" hidden>Use the standard colors</button>
+    <div class="row small">
+      <button id="colors-suggest" type="button" hidden>Suggest folders</button>
+      <button id="colors-reset" type="button" hidden></button>
+    </div>
+    <details id="picker" hidden><summary>Choose folders to color</summary></details>
     <label><input type="checkbox" id="by-folder" disabled> Group by folder</label>
     <section id="filters" aria-labelledby="filter-title" hidden><h2 id="filter-title">Show only</h2></section>
     <div class="row">

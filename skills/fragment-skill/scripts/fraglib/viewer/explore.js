@@ -41,11 +41,48 @@ const mix = (a, b, t) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i,
   + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("")}`;
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
+// Folders (ending in "/") and files that got a color. Nothing is colored until somebody picks
+// it. Where one is inside another, the inner one wins.
+const picked = new Map();
+const PICKED = "frag-graph-folders";
+try {
+  const saved = JSON.parse(localStorage.getItem(PICKED))?.[meta.project] ?? {};
+  for (const [path, color] of Object.entries(saved)) if (/^#[0-9a-f]{6}$/i.test(color)) picked.set(path, color);
+} catch { /* start without any */ }
+function savePicked() {
+  try {
+    const all = JSON.parse(localStorage.getItem(PICKED)) ?? {};
+    localStorage.setItem(PICKED, JSON.stringify({ ...all, [meta.project]: Object.fromEntries(picked) }));
+  } catch { /* until reload */ }
+}
+function pickFolder(path) {
+  if (picked.has(path)) picked.delete(path);
+  else {
+    const used = new Set(picked.values());
+    picked.set(path, PALETTE.find((c) => !used.has(c)) ?? PALETTE[picked.size % PALETTE.length]);
+  }
+  savePicked();
+  paint(); showLegend(); wake();
+}
+
+// The pages of a folder or file: [first, after the last]. Pages are sorted, so they are one run.
+function pagesIn(path) {
+  const { raw, files, firstPage } = names, want = new TextEncoder().encode(path), folder = path.endsWith("/");
+  let from = -1, to = -1;
+  for (let f = 0; f < firstPage.length - 1; f++) {
+    const at = files[f], size = files[f + 1] - 1 - at;
+    let same = folder ? size > want.length : size === want.length;
+    for (let k = 0; same && k < want.length; k++) same = raw[at + k] === want[k];
+    if (same) { if (from < 0) from = f; to = f + 1; } else if (from >= 0) break;
+  }
+  return from < 0 ? [0, 0] : [firstPage[from], firstPage[to]];
+}
+
 function scheme(key) {
   if (key === "none") return { names: ["all pages"], sizes: [N], standard: () => GRAY };
   if (key === "folder") {
-    const { names, sizes, rest } = meta.colors;
-    return { names, sizes, standard: (k) => rest.includes(k) ? REST : PALETTE[k % PALETTE.length] };
+    const paths = [...picked.keys()].sort();
+    return { names: paths, sizes: paths.map((p) => { const [a, z] = pagesIn(p); return z - a; }), standard: (k) => picked.get(paths[k]) };
   }
   const { values, counts } = facetOf.get(key);
   return { names: values, sizes: counts, standard: (k) => {
@@ -59,6 +96,7 @@ let colorBy = "none";
 const colorKey = (name) => `${colorBy}/${name}`;
 function colorsNow() {
   const { names, standard } = scheme(colorBy);
+  if (colorBy === "folder") return names.map((_, k) => standard(k));
   return names.map((name, k) => /^#[0-9a-f]{6}$/i.test(custom[colorKey(name)]) ? custom[colorKey(name)] : standard(k));
 }
 
@@ -67,8 +105,12 @@ function paint() {
   const set = (i, [red, green, blue]) => { looks[i * 4] = red; looks[i * 4 + 1] = green; looks[i * 4 + 2] = blue; };
   if (colorBy === "none") for (let i = 0; i < N; i++) set(i, colors[0]);
   else if (colorBy === "folder") {
-    const { runs } = meta.colors;
-    for (let r = 0, i = 0; r < runs.length; r += 2) for (const end = i + runs[r]; i < end; i++) set(i, colors[runs[r + 1]]);
+    const plain = rgb(/^#[0-9a-f]{6}$/i.test(custom["none/all pages"]) ? custom["none/all pages"] : GRAY);
+    for (let i = 0; i < N; i++) set(i, plain);
+    for (const path of [...picked.keys()].sort((a, b) => a.length - b.length)) {
+      const color = rgb(picked.get(path)), [from, to] = pagesIn(path);
+      for (let i = from; i < to; i++) set(i, color);
+    }
   } else {
     const { of, first } = facetOf.get(colorBy);       // a page with several categories gets the most common one
     for (let i = 0; i < N; i++) set(i, colors[of[first ? first[i] : i]]);
@@ -79,32 +121,52 @@ function paint() {
 const LEGEND_ROWS = 13;
 let paintSoon = 0;
 function showLegend() {
-  const { names, sizes } = scheme(colorBy), colors = colorsNow();
-  const used = names.map((_, k) => k).filter((k) => sizes[k]);
-  const rows = used.slice(0, LEGEND_ROWS).map((k) => {
-    const swatch = el("input", { type: "color", value: colors[k], title: "Change this color" });
-    swatch.setAttribute("aria-label", `Color of ${names[k]}`);
+  const { names: values, sizes } = scheme(colorBy), colors = colorsNow(), byFolder = colorBy === "folder";
+  const used = values.map((_, k) => k).filter((k) => sizes[k]);
+  const rows = (byFolder ? used : used.slice(0, LEGEND_ROWS)).map((k) => {
+    const value = values[k], swatch = el("input", { type: "color", value: colors[k], title: "Change this color" });
+    swatch.setAttribute("aria-label", `Color of ${value}`);
     swatch.oninput = () => {
-      custom[colorKey(names[k])] = swatch.value;
-      saveCustom();
+      if (byFolder) { picked.set(value, swatch.value); savePicked(); }
+      else { custom[colorKey(value)] = swatch.value; saveCustom(); }
       cancelAnimationFrame(paintSoon);
       paintSoon = requestAnimationFrame(() => { paint(); wake(); });
       $("colors-reset").hidden = false;
     };
-    const name = colorBy === "none" ? el("span", { textContent: names[k] })
-      : button(names[k], () => colorBy === "folder" ? toggleFolder(names[k], groupRanges(k)) : toggleValue(colorBy, k));
-    if (colorBy !== "none") { name.title = "Show only these pages"; name.filter = colorBy === "folder" ? ["folder", names[k]] : [colorBy, k]; }
-    return el("li", {}, swatch, name, el("small", { textContent: number(sizes[k]) }));
+    const name = colorBy === "none" ? el("span", { textContent: value })
+      : button("", () => byFolder ? toggleFolder(value, pagesIn(value)) : toggleValue(colorBy, k));
+    // Long paths break after a slash.
+    if (colorBy !== "none") name.append(...value.split(/(?<=\/)(?=.)/).flatMap((part, i) => i ? [el("wbr"), part] : [part]));
+    if (colorBy !== "none") { name.title = "Show only these pages"; name.filter = byFolder ? ["folder", value] : [colorBy, k]; }
+    const row = el("li", {}, swatch, name, el("small", { textContent: number(sizes[k]) }));
+    if (byFolder) {
+      const remove = button("×", () => pickFolder(value), "remove");
+      remove.title = "Remove this color";
+      remove.setAttribute("aria-label", `Remove the color of ${value}`);
+      row.append(remove);
+    }
+    return row;
   });
-  if (used.length > LEGEND_ROWS) rows.push(el("li", { className: "none", textContent: `and ${used.length - LEGEND_ROWS} more` }));
+  if (rows.length < used.length) rows.push(el("li", { className: "none", textContent: `and ${used.length - rows.length} more` }));
+  if (byFolder && !rows.length) rows.push(el("li", { className: "none", textContent: "Pick folders below to give them a color." }));
   $("legend").replaceChildren(...rows);
-  $("colors-reset").hidden = !names.some((name) => custom[colorKey(name)]);
+  $("legend").classList.toggle("folders", byFolder);
+  $("picker").hidden = !byFolder;
+  $("colors-suggest").hidden = !byFolder || picked.size > 0 || !meta.folders.length;
+  $("colors-reset").textContent = byFolder ? "Remove all colors" : "Use the standard colors";
+  $("colors-reset").hidden = byFolder ? !picked.size : !values.some((value) => custom[colorKey(value)]);
+  for (const box of $("picker").querySelectorAll("input")) box.checked = picked.has(box.path);
   syncFilters();
 }
 
 $("colors-reset").onclick = () => {
-  for (const name of scheme(colorBy).names) delete custom[colorKey(name)];
-  saveCustom();
+  if (colorBy === "folder") { picked.clear(); savePicked(); }
+  else { for (const value of scheme(colorBy).names) delete custom[colorKey(value)]; saveCustom(); }
+  paint(); showLegend(); wake();
+};
+$("colors-suggest").onclick = () => {
+  meta.folders.forEach((path, k) => picked.set(path, PALETTE[k % PALETTE.length]));
+  savePicked();
   paint(); showLegend(); wake();
 };
 
@@ -125,12 +187,6 @@ colorSelect.onchange = async () => {
 const chosen = new Map();                             // field -> set of value numbers
 const folders = new Map();                            // folder -> [first page, page after the last, ...]
 let shownCount = N, refreshes = 0;
-
-function groupRanges(group) {
-  const { runs } = meta.colors, ranges = [];
-  for (let r = 0, i = 0; r < runs.length; i += runs[r], r += 2) if (runs[r + 1] === group) ranges.push(i, i + runs[r]);
-  return ranges;
-}
 
 function filterMask() {
   const only = focus?.reached && focus.show !== "dim";
@@ -188,7 +244,7 @@ const isOn = ([key, value]) => key === "folder" ? folders.has(value) : !!chosen.
 // Bring every checkbox, legend entry and tag in line with what is chosen.
 function syncFilters() {
   for (const box of $("filters").querySelectorAll("input")) box.checked = isOn(box.filter);
-  for (const b of $("legend").querySelectorAll("button")) b.setAttribute("aria-pressed", String(isOn(b.filter)));
+  for (const b of $("legend").querySelectorAll("button")) if (b.filter) b.setAttribute("aria-pressed", String(isOn(b.filter)));
   const tags = [...folders].map(([name, ranges]) => [name, () => toggleFolder(name, ranges)]);
   for (const [key, values] of chosen) for (const v of values) {
     const { name, values: all } = facetOf.get(key);
@@ -203,9 +259,8 @@ function syncFilters() {
 }
 function clearFilters() { folders.clear(); chosen.clear(); syncFilters(); refresh(); }
 
-function checkRow(text, count, filter, change) {
-  const box = el("input", { type: "checkbox", checked: isOn(filter) });
-  box.filter = filter;
+function checkRow(text, count, checked, change, props) {
+  const box = Object.assign(el("input", { type: "checkbox", checked }), props);
   box.onchange = change;
   return el("label", {}, box, el("span", { textContent: text }), el("small", { textContent: number(count) }));
 }
@@ -234,21 +289,21 @@ function inside(prefix, from, to) {
   }
   return found;
 }
-function folderList(prefix, from, to) {
+// The folder tree. `row` makes the checkbox of an entry from its name, path and pages.
+function folderList(prefix, from, to, row) {
   return longList(inside(prefix, from, to), ({ name, path, from: a, to: z }) => {
-    const ranges = [names.firstPage[a], names.firstPage[z]];
-    const row = checkRow(name, ranges[1] - ranges[0], ["folder", path], () => toggleFolder(path, ranges));
-    if (!name.endsWith("/")) return [row];
+    const entry = row(name, path, [names.firstPage[a], names.firstPage[z]]);
+    if (!name.endsWith("/")) return [entry];
     const open = button("", () => {
       const now = open.getAttribute("aria-expanded") !== "true";
       open.setAttribute("aria-expanded", String(now));
-      if (now && !below.childElementCount) below.append(...folderList(path, a, z));
+      if (now && !below.childElementCount) below.append(...folderList(path, a, z, row));
       below.hidden = !now;
     }, "twist");
     open.setAttribute("aria-expanded", "false");
     open.setAttribute("aria-label", `Open ${path}`);
     const below = el("div", { hidden: true });
-    return [open, row, below];
+    return [open, entry, below];
   });
 }
 
@@ -258,11 +313,17 @@ function filterSection(title, fill) {
   return box;
 }
 $("filters").append(
-  filterSection("Folder", () => folderList("", 0, names.firstPage.length - 1)),
+  filterSection("Folder", () => folderList("", 0, names.firstPage.length - 1, (name, path, pages) =>
+    checkRow(name, pages[1] - pages[0], folders.has(path), () => toggleFolder(path, pages), { filter: ["folder", path] }))),
   ...meta.facets.map((f) => filterSection(f.name, () => longList(f.values.map((_, k) => k).filter((k) => f.counts[k]),
-    (k) => [checkRow(f.values[k], f.counts[k], [f.key, k], () => toggleValue(f.key, k))]))));
+    (k) => [checkRow(f.values[k], f.counts[k], isOn([f.key, k]), () => toggleValue(f.key, k), { filter: [f.key, k] })]))));
 
-// ------------------------------------------------------------------ everything a page rests on, and paths
+$("picker").ontoggle = () => {
+  if ($("picker").open && $("picker").childElementCount === 1) $("picker").append(...folderList("", 0, names.firstPage.length - 1,
+    (name, path, pages) => checkRow(name, pages[1] - pages[0], picked.has(path), () => pickFolder(path), { path })));
+};
+
+// ------------------------------------------------------------------ following links, and paths
 
 // One thing at a time is in focus:
 //   {from, direction, reached, count, far, show}: all pages that can be reached from one page
@@ -401,7 +462,7 @@ function showBar() {
     return;
   }
   if (focus.steps === null) {
-    bar.replaceChildren(el("p", {}, "No detected links connect ", name(focus.from), " and ", name(focus.to), "."), button("Close", () => { bar.hidden = true; }));
+    bar.replaceChildren(el("p", {}, "No links connect ", name(focus.from), " and ", name(focus.to), "."), button("Close", () => { bar.hidden = true; }));
     return;
   }
   if (focus.steps) {
@@ -414,11 +475,11 @@ function showBar() {
   const select = el("select", {}, new Option("Dim the rest", "dim"), new Option("Hide the rest", "only"), new Option("Show only the rest", "others"));
   select.setAttribute("aria-label", "The other pages");
   select.value = show;
-  select.onchange = () => { focus.show = select.value; refresh(); };
-  // Links are found by reading the code, and an unclear one is left out rather than guessed.
-  const note = el("small", { textContent: "Counted from the links on the pages. Some dependencies are not detected, so there can be more." });
-  bar.replaceChildren(direction === "out" ? el("p", {}, name(from), ` rests on at least ${plural(count, "page")}`, distance, note)
-    : el("p", {}, `At least ${plural(count, "page")} ${count === 1 ? "rests" : "rest"} on `, name(from), distance, note),
+  const mine = focus;
+  select.onchange = () => { if (focus === mine) { focus.show = select.value; refresh(); } };
+  const note = el("small", { textContent: "Links come from the text of the code. What a compiler adds by itself is not included." });
+  bar.replaceChildren(direction === "out" ? el("p", {}, "From ", name(from), `, links lead to ${plural(count, "page")}`, distance, note)
+    : el("p", {}, `From ${plural(count, "page")}, links lead to `, name(from), distance, note),
   select, button("Stop", () => stopFocus()));
 }
 

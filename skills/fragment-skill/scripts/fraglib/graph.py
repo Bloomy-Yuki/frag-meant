@@ -21,7 +21,7 @@ import hashlib
 import json
 import posixpath
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import unquote
@@ -253,62 +253,30 @@ def encode_facets(pages: list[Page]) -> tuple[list[dict], bytes]:
     return about, bytes(out)
 
 
-def color_groups(files: list[tuple[str, int]]) -> dict:
-    """At most ``MAX_COLORS`` groups of folders that together cover all pages, made by
-    splitting the biggest folder again and again. ``runs`` is [pages, group, pages, group ...]
-    and ``rest`` lists the groups that only collect what is left over."""
+def big_folders(files: list[tuple[str, int]]) -> list[str]:
+    """Up to ``MAX_COLORS`` folders of similar size, for whoever wants a suggestion of what
+    to color. Starts at the top and splits the biggest folder again and again."""
     folders = [tuple(name.split("/")[:-1]) for name, _ in files]
-    counts = [count for _, count in files]
-
-    def size(members: list[int]) -> int:
-        return sum(counts[i] for i in members)
-
-    groups: dict[str, list[int]] = {"": list(range(len(files)))}
-    open_folders: dict[str, tuple] = {"": ()}       # groups that can still be split
-    rest: set[str] = set()
+    sizes: Counter = Counter()
+    below: dict[tuple, set] = defaultdict(set)
+    for folder, (_, count) in zip(folders, files):
+        for depth in range(1, len(folder) + 1):
+            sizes[folder[:depth]] += count
+            below[folder[:depth - 1]].add(folder[:depth])
+    chosen, open_folders = {()}, {()}
     while open_folders:
-        name = max(open_folders, key=lambda g: size(groups[g]))
-        prefix = open_folders.pop(name)
-        parts: dict[tuple, list[int]] = {}
-        for i in groups[name]:
-            parts.setdefault(folders[i][:len(prefix) + 1], []).append(i)
-        room = MAX_COLORS - len(groups) + 1
-        if list(parts) == [prefix] or (room < 3 and len(parts) > room):
+        biggest = max(open_folders, key=lambda f: (sizes[f] if f else sum(sizes.values()) + 1, f))
+        open_folders.discard(biggest)
+        parts = sorted(below[biggest], key=lambda f: (-sizes[f], f))
+        room = MAX_COLORS - len(chosen) + 1
+        if not parts or (len(parts) > room and room < 2):
             continue
-        left: list[int] = []
-        if len(parts) > room:                       # leave some colors for the other big folders
-            ranked = sorted(parts, key=lambda p: (-size(parts[p]), p))
-            keep = ranked[:room - 1 if len(groups) == 1 else max(2, room // 2)]
-            left = sorted(i for p in ranked[len(keep):] for i in parts[p])
-            parts = {p: parts[p] for p in keep}
-        del groups[name]
-        folder = "/".join(prefix) + "/" if prefix else ""
-        for part, members in parts.items():
-            if part == prefix:                      # files right in the folder that is split
-                groups[f"{folder or './'}*"] = members
-            else:
-                shown = "/".join(part) + "/"
-                groups[shown] = members
-                open_folders[shown] = part
-        if left:
-            label = f"{folder} (rest)" if folder else "other folders"
-            groups[label] = left
-            rest.add(label)
-    if "" in groups:
-        groups["./*"] = groups.pop("")
-    names = sorted(groups, key=lambda g: groups[g][0])
-    of_file = [0] * len(files)
-    for number, name in enumerate(names):
-        for i in groups[name]:
-            of_file[i] = number
-    runs: list[int] = []
-    for number, count in zip(of_file, counts):
-        if runs and runs[-1] == number:
-            runs[-2] += count
-        else:
-            runs += [count, number]
-    return {"names": names, "sizes": [size(groups[g]) for g in names],
-            "rest": [k for k, g in enumerate(names) if g in rest], "runs": runs}
+        # Leave some colors for the other big folders.
+        keep = parts if len(parts) <= room else parts[:room if len(chosen) == 1 else max(2, room // 2)]
+        chosen = chosen - {biggest} | set(keep)
+        open_folders |= set(keep)
+    least = sum(sizes[f] for f in chosen) / 200         # a handful of pages is not worth a color
+    return ["/".join(f) + "/" for f in sorted(chosen) if f and sizes[f] >= least]
 
 
 def _positions(tree: Tree, files: list[tuple[str, int]], progress) -> dict[str, bytes]:
@@ -466,7 +434,7 @@ def build(out: Path, texts, project: str, link_base: str | None = None, progress
     meta = {
         "format": DATA_FORMAT, "project": project, "nodes": len(tree.pages), "links": sum(map(len, tree.links)),
         "linkBase": link_base or "", "perPart": DETAILS_PER_PART, "dir": "" if single else DATA_DIR,
-        "colors": color_groups(files), "facets": facets, "parts": keys,
+        "folders": big_folders(files), "facets": facets, "parts": keys,
     }
     written, wanted = [], set()
     if not single:

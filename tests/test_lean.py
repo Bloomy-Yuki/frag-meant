@@ -196,6 +196,126 @@ class LeanPipelineTest(ProjectCase):
             self.assertIn(name, page)
         self.assertNotIn("Data.size", self.page("D.lean", "unrelated"))
 
+    def links(self, rel, part):
+        """The names under **Depends on** of a page."""
+        text = self.page(rel, part).split("**Used by:**")[0].split("**Depends on:**")[1]
+        return {n for bullet in re.findall(r"^- \[(.*?)\]\(", text, re.M) for n in re.findall(r"`([^`]+)`", bullet)}
+
+    def test_a_namespace_opened_inside_another_one(self):
+        self.write({"N.lean": """
+            namespace Floors.Groups
+
+            theorem weyl (n : Nat) (h : n > 3) : n > 2 := Nat.lt_of_succ_lt h
+
+            end Floors.Groups
+
+            namespace Main
+            open Floors Groups
+
+            theorem uses_it (n : Nat) (h : n > 3) : n > 2 :=
+              weyl n h
+
+            end Main
+
+            open scoped Floors.Groups in
+            theorem only_notation (n : Nat) (h : n > 3) : n > 2 :=
+              weyl n h
+            """})
+        self.fragment(small_lines=0)
+        self.assertEqual(self.links("N.lean", "uses_it"), {"weyl"})
+        self.assertIn("nothing else in this project", self.page("N.lean", "only_notation"))
+
+    def test_using_a_variable_links_its_type(self):
+        self.write({"V.lean": """
+            structure Params where
+              q : Nat
+              big : q > 5
+
+            structure Data (P : Params) where
+              x : Nat
+              small : x < P.q
+
+            section
+            variable (P : Params) (D : Data P)
+
+            theorem with_data (h : D.x > 2) (k : D.x > 1) :
+                D.x > 1 := by
+              exact k
+
+            theorem shadowed (D : Nat) (h : D > 2) (k : D > 1) :
+                D > 1 := by
+              exact k
+
+            theorem without (n : Nat) (h : n > 2) (k : n > 1) :
+                n > 1 := by
+              exact k
+
+            end
+            """})
+        self.fragment(small_lines=0)
+        self.assertEqual(self.links("V.lean", "with_data"), {"Params", "Data"})
+        for name in ("shadowed", "without"):
+            self.assertIn("nothing else in this project", self.page("V.lean", name))
+
+    def test_a_member_of_something_without_a_written_type(self):
+        self.write({"Lib.lean": """
+            structure Data where
+              level : Nat
+              x : Nat
+
+            structure Other where
+              y : Nat
+
+            axiom Data.prime_bound (D : Data) : D.x > 1
+
+            axiom Data.level (D : Nat) : D = D
+
+            axiom Data.two_owners (D : Data) : D.x > 1
+
+            axiom Other.two_owners (D : Other) : D.y > 1
+
+            axiom Data.from_library (D : Data) : D.x > 1
+
+            axiom exists_data : ∃ D : Data, D.x > 5
+            """, "Early.lean": """
+            theorem early (h : Foreign.Thing) (k : True) :
+                True := by
+              exact (Foreign.make h).from_library
+            """, "Use.lean": """
+            import Lib
+
+            theorem unpacked (n : Nat) (h : n > 3) :
+                True := by
+              obtain ⟨D, hD⟩ := exists_data
+              exact D.prime_bound D.level D.two_owners D.from_library
+
+            theorem from_call (n : Nat) (h : n > 3) :
+                True := by
+              exact (exists_data n).prime_bound
+
+            theorem from_foreign_call (n : Nat) (h : n > 3) :
+                True := by
+              exact (Foreign.make n).prime_bound
+
+            theorem typed_have (n : Nat) (h : n > 3) :
+                True := by
+              have D : Data := sorry
+              exact D.two_owners
+            """, "Unrelated.lean": """
+            theorem cannot_see_it (n : Nat) (h : n > 3) :
+                True := by
+              obtain ⟨D, hD⟩ := something
+              exact D.unseen_name
+
+            axiom Late.unseen_name : True
+            """})
+        self.fragment(small_lines=0)
+        self.assertEqual(self.links("Use.lean", "unpacked"), {"exists_data", "Data.prime_bound"})
+        self.assertEqual(self.links("Use.lean", "from_call"), {"exists_data", "Data.prime_bound"})
+        self.assertIn("nothing else in this project", self.page("Use.lean", "from_foreign_call"))
+        self.assertEqual(self.links("Use.lean", "typed_have"), {"Data", "Data.two_owners"})
+        self.assertIn("nothing else in this project", self.page("Unrelated.lean", "cannot_see_it"))
+
     def test_only_marker_lines_are_added_and_strip_restores_the_file(self):
         self.project()
         before = {p: self.read(p) for p in ("Proj/Basic.lean", "Proj/Main.lean")}

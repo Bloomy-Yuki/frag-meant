@@ -14,8 +14,10 @@ which is all that ``markers.scan`` and ``Chunker.comment_rows`` look at.
 
 Known limits: commands are found by their keyword at the start of a line, so a
 project's own command macros are read as part of the command above them, and
-links are name-based: ``D.foo`` is followed when ``D`` has a declared type (a
-binder or ``variable``), but not when Lean has to infer the type.
+links are name-based. ``D.foo`` is followed when the text says what ``D`` is (a binder,
+``variable`` or ``have``). When Lean has to infer it, ``D.foo`` is only linked if a single
+declaration ``X.foo`` can be meant. What Lean adds by itself (instances, the lemmas that
+``simp`` picks) is not in the text, so it is not linked.
 """
 
 from __future__ import annotations
@@ -197,6 +199,7 @@ _BINDER_RE = re.compile(
 
 _TYPED_RE = re.compile(
     rf"(?:[(\[{{⦃]|[∀∃λ]|(?<![\w.'])fun\s)\s*(?P<names>{_PART}(?:\s+{_PART})*)\s*:\s*(?P<type>{_PART}(?:\.{_PART})*)")
+_BRACKETED_RE = re.compile(rf"[(\[{{⦃]\s*(?P<names>{_PART}(?:\s+{_PART})*)\s*:(?!=)")
 
 
 @dataclass
@@ -220,6 +223,17 @@ class Command:
     opens: tuple[str, ...] = ()
     variables: frozenset = frozenset()
     types: dict = field(default_factory=dict)   # variable -> head of its declared type
+    declared: dict = field(default_factory=dict)    # variable -> Declared, from ``variable`` lines
+
+
+@dataclass(frozen=True)
+class Declared:
+    """Where a ``variable`` line gives the type of a variable, and how names resolve there."""
+    start: int
+    end: int
+    at: int                 # start of the ``variable`` command
+    ns: tuple[str, ...]
+    opens: tuple[str, ...]
 
 
 def _skip_brackets(s: str, i: int) -> int:
@@ -232,7 +246,22 @@ def _skip_brackets(s: str, i: int) -> int:
     return len(s)
 
 
+def _bracket_start(s: str, i: int, floor: int) -> int:
+    """``i`` is at a closing bracket: the offset of its partner."""
+    depth = 0
+    for k in range(i, floor - 1, -1):
+        if s[k] in _CLOSERS:
+            depth += 1
+        elif s[k] in _OPENERS:
+            depth -= 1
+            if depth == 0:
+                return k
+    return i
+
+
 def _open_names(text: str) -> list[str]:
+    if re.match(r"\s*scoped\b", text):      # notation and instances only, no names
+        return []
     text = re.split(r"\(|\bhiding\b|\brenaming\b", text)[0]
     return [n for n in IDENT_RE.findall(text) if n != "scoped"]
 
@@ -342,10 +371,12 @@ def scan_commands(tree: LeanTree) -> list[Command]:
         raw.append((cur, len(masked), inner))
 
     out: list[Command] = []
-    scopes: list[tuple[str, int, frozenset, dict]] = []   # (namespace part or "", len(opens), variables, types)
+    # (namespace part or "", len(opens), variables, types, declared)
+    scopes: list[tuple[str, int, frozenset, dict, dict]] = []
     opens: list[str] = []
     variables: frozenset = frozenset()
     types: dict[str, str] = {}
+    declared: dict[str, Declared] = {}
     for a, z, inner in raw:
         body = masked[a:z]
         head, local_opens = _head(body)
@@ -360,24 +391,26 @@ def scan_commands(tree: LeanTree) -> list[Command]:
                     heads.append(Head(h.kw, h.name, h.offset + i - a, h.name_end + i - a))
         ns = tuple(s[0] for s in scopes if s[0])
         cmd = Command(a, z, head.kw, [Head(h.kw, h.name, h.offset + a, h.name_end + a) for h in heads],
-                      tree.row(a), tree.row(code_end), ns, tuple(dict.fromkeys(opens + local_opens)), variables, types)
+                      tree.row(a), tree.row(code_end), ns, tuple(dict.fromkeys(opens + local_opens)), variables, types, declared)
         out.append(cmd)
         rest = body[head.name_end:]
         k = re.compile(rf"[ \t]*({IDENT_RE.pattern})").match(rest)
         parts = _split_name(k.group(1)) if k else []
         if head.kw in ("namespace", "section"):
             for part in parts or [""]:
-                scopes.append((part if head.kw == "namespace" else "", len(opens), variables, types))
+                scopes.append((part if head.kw == "namespace" else "", len(opens), variables, types, declared))
         elif head.kw == "end":
             for _ in parts or [""]:
                 if scopes:
-                    _, n_opens, variables, types = scopes.pop()
+                    _, n_opens, variables, types, declared = scopes.pop()
                     del opens[n_opens:]
         elif head.kw == "open":
             opens += _open_names(rest)
         elif head.kw == "variable":
             variables = variables | binders(rest)
             types = types | typed_binders(rest)
+            declared = declared | {
+                n: Declared(*span, a, cmd.ns, cmd.opens) for n, span in binder_types(masked, a + head.name_end, z).items()}
     return out
 
 
@@ -397,6 +430,15 @@ def typed_binders(masked: str) -> dict[str, str]:
     """``(D : Data P)`` -> ``{"D": "Data"}``."""
     return {n: m.group("type") for m in _TYPED_RE.finditer(masked)
             for n in re.findall(_PART, m.group("names"))}
+
+
+def binder_types(masked: str, start: int, end: int) -> dict[str, tuple[int, int]]:
+    """``(D : Data P)`` -> where ``Data P`` is, for every bracketed binder in the range."""
+    out = {}
+    for m in _BRACKETED_RE.finditer(masked, start, end):
+        for n in re.findall(_PART, m.group("names")):
+            out[n] = (m.end(), min(end, _skip_brackets(masked, m.start()) - 1))
+    return out
 
 
 def proof_start(tree: LeanTree, cmd: Command) -> int | None:
@@ -614,6 +656,22 @@ def full_name(cmd: Command, name: str) -> str:
 # Dependencies
 # --------------------------------------------------------------------------
 
+_FIELD_RE = re.compile(rf"^[ \t]+[({{\[]?(?P<names>{_PART}(?:[ \t]+{_PART})*)[ \t]*(?=[({{\[:⦃]|$)", re.M)
+# Members that Lean's own types have too. In a small project nothing else gives them away.
+COMMON_MEMBERS = {
+    "symm", "trans", "refl", "mp", "mpr", "mt", "elim", "imp", "ne", "ne'", "not", "le", "lt", "ge", "gt", "eq", "comp", "map",
+    "bind", "pure", "id", "fst", "snd", "left", "right", "inl", "inr", "some", "none", "get", "get!", "getD", "val", "property",
+    "prop", "add", "sub", "mul", "div", "neg", "inv", "pow", "smul", "zero", "one", "succ", "pred", "sum", "prod", "card", "size",
+    "length", "head", "tail", "toList", "toArray", "toNat", "toFun", "coe", "ext", "ext_iff", "congr", "congr_arg", "congr_fun",
+    "cast", "cases", "casesOn", "rec", "recOn", "induction", "mem", "subset", "union", "inter", "insert", "erase", "filter",
+    "image", "range", "mono", "antisymm", "irrefl", "asymm", "total", "decide", "is_lt", "isLt", "choose", "choose_spec",
+    "intro", "exists", "nonempty", "finite", "to_eq", "ofNat", "min", "max", "sup", "inf", "top", "bot", "out", "run", "contains",
+    "push", "pop", "append", "reverse", "foldl", "foldr", "all", "any", "find?", "isSome", "isNone", "toString", "trim", "mk",
+}
+_CLOSED_RE = re.compile(rf"\)\.({_PART})")
+_HAVE_RE = re.compile(
+    rf"(?<![\w.'])(?:have|suffices|let|set|obtain)\s+(?P<name>{_PART})\s*:(?!=)\s*(?P<type>{_PART}(?:\.{_PART})*)")
+_AFTER_DOT_RE = re.compile(rf"\.({_PART})")
 _IMPORT_RE = re.compile(rf"\bimport\s+(?:all\s+)?({IDENT_RE.pattern})")
 
 
@@ -640,7 +698,8 @@ def link(files, graph) -> None:
 
     A name resolves the way Lean does it: innermost namespace first, then the
     ``open``ed ones, and only to declarations that come earlier in the file or
-    live in a (transitively) imported file.
+    live in a (transitively) imported file. Using a variable of a ``variable``
+    line also links what the line says about its type.
     """
     by_base: dict[str, list[str]] = defaultdict(list)
     for f in files:
@@ -670,7 +729,25 @@ def link(files, graph) -> None:
         if direct[f.rel]:
             graph.file_uses.setdefault(f.rel, set()).update(direct[f.rel])
 
+    # Every namespace the project puts something in.
+    spaces_known: set[str] = set()
+    for full in index:
+        parts = _split_name(full)
+        spaces_known.update(".".join(parts[:i]) for i in range(1, len(parts)))
+    scopes_of: dict[tuple, list[str]] = {}
     candidates: dict[tuple, list] = {}
+
+    def scopes(ns: tuple, opens: tuple) -> list[str]:
+        """The namespaces a name is looked up in, best first."""
+        key = (ns, opens)
+        if key not in scopes_of:
+            own = [".".join(ns[:i]) for i in range(len(ns), -1, -1)]
+            opened: list[str] = []
+            for o in opens:     # ``open A B`` also finds ``A.B``: later ones see the earlier ones
+                opened += [full for s in own + (opened) if (full := f"{s}.{o}" if s else o) in spaces_known
+                           and full not in opened]
+            scopes_of[key] = own + opened
+        return scopes_of[key]
 
     def lookup(name: str, ns: tuple, opens: tuple, least: int = 1) -> list:
         """``(full name, entry)`` pairs, best first; at least ``least`` parts of the name must match."""
@@ -681,12 +758,10 @@ def link(files, graph) -> None:
         rooted = parts[0] == "_root_"
         if rooted:
             parts = parts[1:]
-        spaces = [""] if rooted else [".".join(ns[:i]) for i in range(len(ns), -1, -1)]
-        scopes = spaces + ([] if rooted else [f"{s}.{o}" if s else o for o in opens for s in spaces])
         found = []
         for k in range(len(parts), least - 1, -1):  # ``foo.symm`` -> ``foo``
             tail = ".".join(parts[:k])
-            for s in scopes:
+            for s in [""] if rooted else scopes(ns, opens):
                 full = f"{s}.{tail}" if s else tail
                 found += [(full, entry) for entry in index.get(full, ())]
         candidates[key] = found
@@ -705,6 +780,7 @@ def link(files, graph) -> None:
         full = owner[0][0]
         return lookup(f"_root_.{full}.{rest}", (), (), len(_split_name(full)) + 1)
 
+    seen: dict[str, set[str]] = {}
     for f in files:
         visible: set[str] = set()
         stack = list(direct[f.rel])
@@ -713,14 +789,77 @@ def link(files, graph) -> None:
             if rel not in visible:
                 visible.add(rel)
                 stack.extend(direct.get(rel, ()))
+        seen[f.rel] = visible
+
+    # ``foo`` -> the declarations ``X.foo``.
+    members: dict[str, list] = defaultdict(list)
+    for full, entries in index.items():
+        parts = _split_name(full)
+        if len(parts) > 1:
+            members[parts[-1]] += [(full, *entry) for entry in entries]
+    # Those that ``D.foo`` may also mean something else for: fields of structures, which are
+    # not declarations of their own, and names from libraries. A name is from a library when
+    # it is used after a dot where no declaration of the project can be seen that has it.
+    elsewhere: set[str] = set(COMMON_MEMBERS)
+    for f in files:
+        masked = f.lean.tree.masked
+        for m in _AFTER_DOT_RE.finditer(masked):
+            name = m.group(1)
+            if name in members and name not in elsewhere and not any(
+                    offset < m.start() if rel == f.rel else rel in seen[f.rel] for _, rel, offset, _ in members[name]):
+                elsewhere.add(name)
+        for c in f.lean.commands:
+            if c.kw in ("structure", "class"):
+                for m in _FIELD_RE.finditer(masked, c.heads[0].name_end, c.end):
+                    elsewhere.update(re.findall(_PART, m.group("names")))
+
+    for f in files:
+        visible = seen[f.rel]
         tree = f.lean.tree
         starts, blocks = spans[f.rel]
         uses: dict[str, dict[str, str]] = defaultdict(dict)
+        behind: dict[Declared, list] = {}
+
+        def pick(found: list, before: int):
+            """The best declaration that can be seen from offset ``before`` of this file."""
+            for _, (rel, offset, block) in found:
+                if offset < before if rel == f.rel else rel in visible:
+                    return block
+            return None
+
+        def named_in(d: Declared, c: Command) -> list:
+            """What the type in a ``variable`` line refers to."""
+            if d not in behind:
+                out = behind[d] = []
+                for m in _REF_RE.finditer(tree.masked, d.start, d.end):
+                    first = m.group().split(".", 1)[0]
+                    out.append(pick(on_variable(m.group(), c.types, d.ns, d.opens) if first in c.variables
+                                    else lookup(m.group(), d.ns, d.opens), d.at))
+                    if first in c.declared:         # ``(P : Parameters) (D : Data P)``
+                        out += named_in(c.declared[first], c)
+            return behind[d]
+
+        def add(offset: int, targets: list) -> None:
+            src = blocks[bisect.bisect_right(starts, tree.row(offset)) - 1]
+            for best in targets:
+                if best is not None and best.id != src.id:
+                    uses[src.id].setdefault(best.id, best.symbol)
+
+        def only_member(name: str, before: int):
+            """``foo`` in ``D.foo`` when nothing says what ``D`` is: the one ``X.foo`` it can be."""
+            if name in elsewhere:
+                return None
+            hits = {id(b): b for _, rel, offset, b in members.get(name, ())
+                    if (offset < before if rel == f.rel else rel in visible)}
+            return next(iter(hits.values())) if len(hits) == 1 else None
+
         for c in f.lean.commands:
             if c.kw in IMPORTS or c.kw in ("namespace", "section", "end", "open", "set_option", "universe"):
                 continue
-            bound = c.variables | binders(tree.masked[c.start:c.end])
-            types = c.types | typed_binders(tree.masked[c.start:c.end])
+            body = tree.masked[c.start:c.end]
+            local = binders(body)
+            bound = c.variables | local
+            types = c.types | typed_binders(body) | {m.group("name"): m.group("type") for m in _HAVE_RE.finditer(body)}
             own = {h.offset: h for h in c.heads}
             names = {h.name_end for h in c.heads if h.name}
             # ``theorem Foo.bar`` also sees the names in ``Foo``
@@ -730,23 +869,21 @@ def link(files, graph) -> None:
                     continue
                 name = m.group()
                 first = name.split(".", 1)[0]
+                targets = []
                 if first in bound or first in types:
-                    found = on_variable(name, types, ns, c.opens)
+                    targets.append(pick(on_variable(name, types, ns, c.opens), c.start))
+                    if first in c.declared and first not in local and c.kw != "variable":
+                        targets += named_in(c.declared[first], c)
+                    if "." in name and first not in types:
+                        targets.append(only_member(_split_name(name)[1], c.start))
                 else:
-                    found = lookup(name, ns, c.opens)
-                best = None
-                for _, (rel, offset, block) in found:
-                    if rel == f.rel:
-                        if offset < c.start:
-                            best = block
-                            break
-                    elif rel in visible:
-                        best = block
-                        break
-                if best is None:
-                    continue
-                src = blocks[bisect.bisect_right(starts, tree.row(m.start())) - 1]
-                if best.id != src.id:
-                    uses[src.id].setdefault(best.id, best.symbol)
+                    targets.append(pick(lookup(name, ns, c.opens), c.start))
+                add(m.start(), targets)
+            for m in _CLOSED_RE.finditer(tree.masked, c.start, c.end):
+                # ``(f x).foo``: when ``f`` is from a library, ``foo`` most likely is too
+                head = _REF_RE.search(tree.masked, _bracket_start(tree.masked, m.start(), c.start), m.start())
+                if head and (head.group().split(".", 1)[0] in bound or head.group() in {h.name for h in c.heads}
+                             or pick(lookup(head.group(), ns, c.opens), c.start)):
+                    add(m.start(), [only_member(m.group(1), c.start)])
         for bid, targets in uses.items():
             graph.uses[bid] = list(targets.items())

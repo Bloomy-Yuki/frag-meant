@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="frag-goat.png" width="192" alt="The frag-meant goat: a small red pixel-art goat with big curled horns">
+</p>
+
 # frag-meant
 
 **`fragment-skill`: an agent skill that breaks code into small, reviewable markdown
@@ -101,11 +105,12 @@ nothing from the internet.
   **W A S D** to fly, **/** to search.
 - **Click a dot** for a sidebar with its summary, categories, a link to its `.md` page, what it
   depends on and what depends on it. The address in the browser then links to that page.
-- **Highlight everything it rests on**, or everything that rests on it, directly or through other
-  pages. The rest can be dimmed or hidden. **Find a path** shows the shortest chain of links
-  between two pages.
-- **Color by** folder, review status, risk, code health, category and the other frontmatter fields
-  (default: gray). Click a color in the legend to change it; your browser remembers it.
+- **Follow all links** from a page, or to it, directly and through other pages. The rest can be
+  dimmed or hidden. **Find a path** shows the shortest chain of links between two pages.
+- **Color folders:** choose *Color by: folder* and pick the folders and files you care about. The
+  rest stays gray, and a folder inside another one can have its own color.
+- **Color by** review status, risk, code health, category and the other frontmatter fields. Click a
+  color in the legend to change it. Your browser remembers your folders and colors.
 - **Show only** some folders, or pages with certain values in those fields. Values of one field
   add up, and a page has to pass every field you use.
 - **Group by folder** rearranges the dots so that folders stay together as well. By default
@@ -120,9 +125,8 @@ Chrome, and a real tree with 19,659 pages is one 1.3 MB file. On slower graphics
 fewer dots and links while you move and completes the picture when you stop. Above 4 MB of
 data the page needs the folder `frag-graph/` next to it.
 
-"Everything it rests on" follows the links on the pages, and frag-meant leaves a link out when it
-is not sure (see [Limitations](#limitations)). One missing link can cut off a whole branch, so
-read these numbers as "at least", most of all for Lean.
+The links are the ones on the pages, so they show what the text of the code says and not
+everything a compiler or proof checker uses (see [How it works](#how-it-works)).
 
 **Put it online:** GitHub shows the source of an HTML file, not the page. `frag.py publish` prepares
 a GitHub Pages site with only the graph page: it writes a workflow and points the page's links at
@@ -244,10 +248,11 @@ python3 $S/frag.py strip                   # remove all frag: markers from the s
 - **Sync:** re-running carries over everything people wrote, keyed by hash, even when code
   moves between files or a rewrite drops the comments. Code blocks, links and indexes are
   regenerated, and changed snippets are flagged. Nothing is written when nothing changed.
-- **Dependencies:** imports are resolved to project files for the major languages, and
-  names are matched against definitions to build **Depends on / Used by**. Method calls are
-  linked when the code shows which class a variable holds (`store = LinkStore()`). It is a
-  heuristic: it prefers missing a link to inventing one.
+- **Dependencies:** frag-meant links what is written in the source, not what a compiler works
+  out. Imports are resolved to project files for the major languages, and names are matched
+  against definitions to build **Depends on / Used by**. Method calls are linked when the code
+  shows which class a variable holds (`store = LinkStore()`). It prefers missing a link to
+  inventing one.
 
 Full format reference: [`references/format.md`](skills/fragment-skill/references/format.md).
 Guide the agent follows when writing: [`references/review-guide.md`](skills/fragment-skill/references/review-guide.md).
@@ -268,8 +273,10 @@ python3 -m venv .venv && .venv/bin/pip install -r skills/fragment-skill/scripts/
 - Files that can't hold comments (JSON) and files over 1 MB (Lean: 32 MB) are not
   fragmented.
 - Lean: commands are recognised by keyword, so a project's own command macros are read as
-  part of the command above them. Dot notation (`D.foo`) is linked when `D` has a
-  declared type, not when Lean has to infer it.
+  part of the command above them. `D.foo` is linked when the text says what `D` is, or when only
+  one `foo` in the project can be meant. What Lean adds by itself, such as instances and the
+  lemmas `simp` picks, is not linked. On a proof with 19,659 pages, 98% of the links that could be
+  compared with Lean's own data were right, and they were 58% of the ones Lean uses.
 - The first run needs network access to download the grammars.
 
 ## Contributors
